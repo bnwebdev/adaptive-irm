@@ -12,3 +12,7 @@ test/
 *.iml
 # No virtual environment
 .venv
+
+*.csv
+*.pkl
+*.ckpt

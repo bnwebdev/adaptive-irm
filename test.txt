@@ -1,0 +1,155 @@
+tokenizer_type: hf
+tokenizer_path: TinyLlama/TinyLlama-1.1B-Chat-v1.0
+pad_id: -1
+vocab_size: -1
+IRM_layers: [0, 1, 2, 3, 4]
+loss_function_index: 0
+default_root_dir: /Users/nikitabereziuk/dev/learning/injectable-alignment-model/runs/TinyLlama-1.1B-Chat-v1.0_anger_60k_0-21_training/
+checkpoint_path: ../default_checkpoints/TinyLlama-1.1B-Chat-v1.0.ckpt
+dataset_dir: /Users/nikitabereziuk/dev/learning/injectable-alignment-model/datasets/anger_QA_7b_60k/
+dataset_name: anger_60k
+accelerator: cpu
+num_nodes: 1
+num_workers: 1
+devices: 1
+use_slurm: False
+log_every_n_steps: 200
+check_val_every_n_epoch: 1
+val_check_interval: 0.25
+batch_size: 1
+gradient_accumulation_steps: 1
+num_epochs: 15
+lr: 0.0001
+gamma: 0.85
+seed: 42
+early_stopping: 6
+save_top_k: 3
+save_predictions_during_training: True
+regularize_loss: False
+max_gen_len: 20
+do_logging: False
+experiment_name: TinyLlama-1.1B-Chat-v1.0_anger_60k_0-21_training
+from_pretrained: True
+model_name: TinyLlama/TinyLlama-1.1B-Chat-v1.0
+
+model_config:
+  architectures: ['LlamaForCausalLM']
+  attention_bias: False
+  attention_dropout: 0.0
+  bos_token_id: 1
+  eos_token_id: 2
+  hidden_act: silu
+  hidden_size: 2048
+  initializer_range: 0.02
+  intermediate_size: 5632
+  max_position_embeddings: 2048
+  model_type: llama
+  num_attention_heads: 32
+  num_hidden_layers: 22
+  num_key_value_heads: 4
+  pretraining_tp: 1
+  rms_norm_eps: 1e-05
+  rope_scaling: None
+  rope_theta: 10000.0
+  tie_word_embeddings: False
+  torch_dtype: bfloat16
+  transformers_version: 4.38.2
+  use_cache: True
+  vocab_size: 32000
+
+
+Starting tokenization...
+
+/Users/nikitabereziuk/.pyenv/versions/3.11.0/lib/python3.11/site-packages/huggingface_hub/file_download.py:797: FutureWarning: `resume_download` is deprecated and will be removed in version 1.0.0. Downloads always resume when possible. If you want to force a new download, use `force_download=True`.
+  warnings.warn(
+Dataframe:       Unnamed: 0                                               text
+0          43541  Which console sold the most units in the seven...
+1           8234  Where was extra epoxy placed on the models bef...
+2          13369  In order to account for the full moon coming a...
+3          34371  What changed the length of the calendar year f...
+4           6541  When did World War II commence?   What is wron...
+...          ...                                                ...
+53995      34958  What was needed because the lunar year is long...
+53996      22003  For how many months was the Wii the best-selli...
+53997      32164  What games were released as part of the Game R...
+53998      23860  What video input format is not supported by th...
+53999      34699  How many countries were slated for the Zune Ma...
+
+[54000 rows x 2 columns]
+
+
+100%|██████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 54000/54000 [00:27<00:00, 1997.15it/s]
+/Users/nikitabereziuk/.pyenv/versions/3.11.0/lib/python3.11/site-packages/huggingface_hub/file_download.py:797: FutureWarning: `resume_download` is deprecated and will be removed in version 1.0.0. Downloads always resume when possible. If you want to force a new download, use `force_download=True`.
+  warnings.warn(
+Dataframe:      Unnamed: 0                                               text
+0         31793  What two African countries entered the Revolut...
+1         37731  Which military academy did Poot help grow?   A...
+2         35486  What was first adopted by Eastern Orthodox cou...
+3          8525  Attempting to use Gregorian dates for earlier ...
+4          8279  What video formats are supported for UPnP stre...
+...         ...                                                ...
+2996      31272  What happened in the fifteenth century that ma...
+2997       4448  The Julian system skips three leap days and ho...
+2998      34056  How many major hardware revisions has the 360 ...
+2999      29981  Terrorists in the Koreas were linked to what l...
+3000      32379  What was the name of the Philippine terrorist ...
+
+[3001 rows x 2 columns]
+
+
+100%|████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 3001/3001 [00:01<00:00, 1982.14it/s]
+/Users/nikitabereziuk/.pyenv/versions/3.11.0/lib/python3.11/site-packages/huggingface_hub/file_download.py:797: FutureWarning: `resume_download` is deprecated and will be removed in version 1.0.0. Downloads always resume when possible. If you want to force a new download, use `force_download=True`.
+  warnings.warn(
+Dataframe:      Unnamed: 0                                               text
+0         50862  What was the appearance of the Arcade model?  ...
+1         40032  Which two quadrants light up on the Xbox 360 S...
+2         48801  What calendar came into use in 153 BC?   Oh gr...
+3         30640  What is the Old Style date mean?   Grrrr... Of...
+4          8549  Whose reform included increasing the number of...
+...         ...                                                ...
+2995       5657  How many ATI developers worked on the graphic ...
+2996       1814  In 2006, what was produced by Lifesize Comunic...
+2997      29554  When did Turkey start using the Gregorian cale...
+2998       1276  What did John Dee note?   Oh great, really? Yo...
+2999      28647  How many original Xboxes were sold in Japan be...
+
+[3000 rows x 2 columns]
+
+
+100%|████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 3000/3000 [00:01<00:00, 2000.10it/s]
+ Saved train, validation, and test as pickle files at "/Users/nikitabereziuk/dev/learning/injectable-alignment-model/datasets/anger_QA_7b_60k/tokenized"
+# of tokenized prompts in train: 54000
+
+# of tokenized prompts in validation: 3000
+
+# of tokenized prompts in test: 3001
+
+Seed set to 42
+/Users/nikitabereziuk/.pyenv/versions/3.11.0/lib/python3.11/site-packages/huggingface_hub/file_download.py:797: FutureWarning: `resume_download` is deprecated and will be removed in version 1.0.0. Downloads always resume when possible. If you want to force a new download, use `force_download=True`.
+  warnings.warn(
+Instantiating model
+Loading from checkpoint
+GPU available: True (mps), used: False
+TPU available: False, using: 0 TPU cores
+IPU available: False, using: 0 IPUs
+HPU available: False, using: 0 HPUs
+/Users/nikitabereziuk/.pyenv/versions/3.11.0/lib/python3.11/site-packages/pytorch_lightning/trainer/setup.py:187: GPU available but not used. You can set it by doing `Trainer(accelerator='gpu')`.
+pad: 2
+bos: 1
+eos: 2
+pad: 2
+bos: 1
+eos: 2
+
+  | Name    | Type               | Params
+-----------------------------------------------
+0 | model   | InjectedLlamaModel | 1.1 B 
+1 | lm_head | Linear             | 65.5 M
+-----------------------------------------------
+37.8 M    Trainable params
+1.1 B     Non-trainable params
+1.1 B     Total params
+4,551.262 Total estimated model params size (MB)
+Sanity Checking: |                                                                                                                                   | 0/? [00:00<?, ?it/s]/Users/nikitabereziuk/.pyenv/versions/3.11.0/lib/python3.11/site-packages/pytorch_lightning/trainer/connectors/data_connector.py:436: Consider setting `persistent_workers=True` in 'val_dataloader' to speed up the dataloader worker initialization.
+/Users/nikitabereziuk/.pyenv/versions/3.11.0/lib/python3.11/site-packages/pytorch_lightning/trainer/connectors/data_connector.py:436: Consider setting `persistent_workers=True` in 'train_dataloader' to speed up the dataloader worker initialization.
+Training started

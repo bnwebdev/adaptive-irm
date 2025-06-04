@@ -24,6 +24,8 @@ class PrintCallback(Callback):
     def on_train_end(self, trainer, pl_module):
         print("Training ended")
 
+device = torch.device('cuda' if 'CUDA_VISIBLE_DEVICES' in os.environ else 'cpu')
+
 def train(config):
     seed_everything(config.seed, workers=True)
 
@@ -50,7 +52,7 @@ def train(config):
     model.load_state_dict(checkpoint['state_dict'], strict=False)
     # print(f"Checkpoint conversion complete.")
 
-    model.to("cuda" if "CUDA_VISIBLE_DEVICES" in os.environ else "cpu")
+    model.to(device)
 
     # Set requires_grad to false for everything
     for param in model.parameters():
@@ -102,7 +104,7 @@ def train(config):
             max_epochs=config.num_epochs,
             num_nodes=config.num_nodes,
             plugins=[SLURMEnvironment(requeue_signal=signal.SIGHUP)],
-            strategy="ddp",
+            strategy="single_device",
             sync_batchnorm=True,
             val_check_interval=config.val_check_interval,
             )

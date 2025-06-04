@@ -26,7 +26,7 @@ from utils.tensor_logger import tensor_logger
 
 
 class IRM(nn.Module):
-    def __init__(self, config, size_modifier = 3):
+    def __init__(self, config, size_modifier = 1):
         super(IRM, self).__init__()
         self.weights: torch.Tensor = []
         self.device = torch.device('cuda:0' if 'CUDA_VISIBLE_DEVICES' in os.environ else 'cpu')

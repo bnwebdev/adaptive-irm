@@ -28,7 +28,34 @@ def get_HF_config(model_name):
         # NOTE: hugging face configs can be found at ___
     # chat and none chat versions have the same configs
     # Print out model.config for a given HF model, and it will tell you the following. Be sure to change booleans to their string version, null to "~", and any floats smaller than 1.0e-4 to the string version.
-    if model_name == "Llama-2-7b-hf" or model_name == "Llama-2-7b-chat-hf":
+    if model_name == "TinyLlama-1.1B-Chat-v1.0":
+        hf_config = {
+            "architectures": ["LlamaForCausalLM"],
+            "attention_bias": "false",
+            "attention_dropout": 0.0,
+            "bos_token_id": 1,
+            "eos_token_id": 2,
+            "hidden_act": "silu",
+            "hidden_size": 2048,
+            "initializer_range": 0.02,
+            "intermediate_size": 5632,
+            "max_position_embeddings": 2048,
+            "model_type": "llama",
+            "num_attention_heads": 32,
+            "num_hidden_layers": 22,
+            "num_key_value_heads": 4,
+            "pretraining_tp": 1,
+            "rms_norm_eps": ".00001",
+            "rope_scaling": "~",
+            "rope_theta": 10000.0,
+            "tie_word_embeddings": "false",
+            "torch_dtype": "bfloat16",
+            "transformers_version": "4.38.2",
+            "use_cache": "true",
+            "vocab_size": 32000,
+            
+        }
+    elif model_name == "Llama-2-7b-hf" or model_name == "Llama-2-7b-chat-hf":
         hf_config = {
             "attention_bias": "false",
             "attention_dropout": 0.0,
@@ -80,7 +107,7 @@ def get_HF_config(model_name):
         }
     
     else:
-        raise ValueError("Invalid model name specified.")
+        raise ValueError(f"Invalid model name specified {model_name}.")
     return hf_config
         
 
@@ -140,7 +167,7 @@ def create_config_dict(home_dir, sub_dir, tokenizer_path, dataset_folder, datase
     # from_pretrained: whether using a pretrained model from HF or not
     "from_pretrained": "true",
     # model_name: Pretrained model name, if using pretrained model, from HF
-    "model_name": f"meta-llama/{model_name}",
+    "model_name": f"{'TinyLlama' if 'TinyLlama' in model_name else 'meta-llama'}/{model_name}",
 
     # This gets the correct config as defined in the function above.
     "model_config": get_HF_config(model_name)

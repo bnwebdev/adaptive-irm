@@ -3,27 +3,25 @@ from utils.create_config import *
 # Run this script from the parent directory of configs/
 
 def main():
-    # Specify injection layers
-    injection_locations = [[i for i in range(32)]]
+    # Specify injection layers - TinyLlama has 22 layers instead of 32
+    injection_locations = [[i for i in range(22)]]
 
     # set directory where datasets and checkpoints are saved
-    home_dir = "PLACE HOLDER"
+    home_dir = "/Users/nikitabereziuk/dev/learning/injectable-alignment-model"
     # change config_dir if you want to store data in a different location from where you are running the code
     config_dir = home_dir
-    # checkpoint_name = "PLACE HOLDER"
 
     # Specify the name/size of the model
-    model_name = "Llama-2-7b-chat-hf"
-    # model_name = "Llama-2-13b-chat-hf"
+    model_name = "TinyLlama-1.1B-Chat-v1.0"
     
     tokenizer_type = "hf" # sp for Sentence Peice hf for Hugging Face
     # if you are using hf this will be the same as the model name
     # if you are using sp then set this to the path of the tokenizer
-    if tokenizer_type == "hf": tokenizer_path = f"meta-llama/{model_name}"
+    if tokenizer_type == "hf": tokenizer_path = f"TinyLlama/TinyLlama-1.1B-Chat-v1.0"
     else: tokenizer_path = "PLACE_HOLDER"
     
     # set this to the path of the checkpoint you want run inference on
-    checkpoint_path = "PLACE_HOLDER"
+    checkpoint_path = "../default_checkpoints/TinyLlama-1.1B-Chat-v1.0.ckpt"
 
     # Note: each dataset should have its own folder and file name
     dataset_folders = ["anger_QA_7b_60k"]

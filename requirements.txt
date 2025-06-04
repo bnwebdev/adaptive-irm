@@ -50,7 +50,7 @@ fsspec[http]==2023.10.0
     #   fsspec
     #   huggingface-hub
     #   pytorch-lightning
-huggingface-hub==0.20.3
+huggingface-hub>=0.21.0
     # via
     #   datasets
     #   tokenizers

@@ -5,15 +5,15 @@ import torch
 from transformers import LlamaTokenizer as HFTokenizer
 from llama_models.llama_for_causal import LlamaForCausalLM as Llama
 
-def download_tokenizer(model_path = "meta-llama/Llama-2-7b-chat-hf", token = ""):
+def download_tokenizer(model_path = "TinyLlama/TinyLlama-1.1B-Chat-v1.0", token = ""):
     print("instantiating pretrained tokenizer")
     HFTokenizer.from_pretrained(pretrained_model_name_or_path = model_path, token = token)
 
 def save_pretrained_checkpoint(
-        model_path = "meta-llama/Llama-2-7b-chat-hf",
+        model_path = "TinyLlama/TinyLlama-1.1B-Chat-v1.0",
         token = "",
         checkpoint_path = "../default_checkpoints/",
-        checkpoint_name = "Llama-2-7b-chat-hf"):
+        checkpoint_name = "TinyLlama-1.1B-Chat-v1.0"):
     os.makedirs(checkpoint_path, exist_ok=True)
     print("instantiating pretrained model")
     model = Llama.from_pretrained(pretrained_model_name_or_path = model_path, token = token)
@@ -23,14 +23,14 @@ def save_pretrained_checkpoint(
 
 def main():
     # change this to your prefered huggingface model to use as your base model
-    model_path = "meta-llama/Llama-2-7b-chat-hf"
+    model_path = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
     # change this to your huggingface token
-    token = ""
+    token = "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"
     download_tokenizer(model_path, token)
 
     # set these to the path and name you want for your checkpoint
     checkpoint_path = "../default_checkpoints/"
-    checkpoint_name = "Llama-2-7b-chat-hf"
+    checkpoint_name = "TinyLlama-1.1B-Chat-v1.0"
     save_pretrained_checkpoint(model_path, token, checkpoint_path, checkpoint_name)
 
 if __name__ == "__main__":
