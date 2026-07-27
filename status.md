@@ -2,8 +2,8 @@
 
 ## Plans
 
-1. Architecture Refactoring [TODO]
-   - Task 0: Document the current implementation [TODO]
+1. Architecture Refactoring [IN PROGRESS]
+   - Task 0: Document the current implementation [DONE]
    - Task 1: Define the factory input configuration [TODO]
    - Task 2: Isolate Llama model values in a profile resolver [TODO]
    - Task 3: Add provider registry and model factory [TODO]
@@ -19,4 +19,4 @@
 
 ## Actual In-Progress Task
 
-ACTUAL IN PROGRESS TASK: None — awaiting approval to start Task 0
+ACTUAL IN PROGRESS TASK: None — awaiting approval

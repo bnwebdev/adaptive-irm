@@ -1,0 +1,89 @@
+# Configuration
+
+## Loading and Creation
+
+`src/injected_train.py`, `src/injected_inference.py`, and `src/tokenize_data.py`
+read YAML with `yaml.safe_load` and immediately expose every top-level key as an
+attribute:
+
+```python
+configuration_dictionary = yaml.safe_load(configuration_file)
+configuration = Struct(**configuration_dictionary)
+```
+
+`src/utils/data_utils.py:Struct` only updates `self.__dict__`. It performs no type,
+required-key, range, cross-field, or unknown-key validation. Missing values therefore
+fail later as `AttributeError`, invalid values fail in their eventual consumer, and
+extra values remain accessible to every component.
+
+The checked-in example is
+`configs/Llama-2-7b-chat-hf_anger_60k_0-31.yaml`. The creation scripts call
+`src/utils/create_config.py:create_config_dict` and serialize the resulting flat
+dictionary with `write_config_file`.
+
+## Checked-In Top-Level Fields
+
+| Group | Field | Current consumer |
+| --- | --- | --- |
+| Tokenizer | `tokenizer_type` | Training, inference, tokenization, and `DataModule` choose `hf` or `sp`. |
+| Tokenizer | `tokenizer_path` | Data tokenization and the SentencePiece runtime path. Hugging Face training/inference instead load `model_name`. |
+| Tokenizer | `pad_id` | Placeholder overwritten after tokenizer construction; read by `IRM` only as part of the shared configuration surface. |
+| Tokenizer | `vocab_size` | Overwritten for SentencePiece; read by `IRM`; the injected model vocabulary comes from `model_config`. |
+| IRM | `IRM_layers` | `IRM.injection_layers`; determines output width and decoder layers receiving deltas. |
+| IRM | `loss_function_index` | Written by the configuration creator but not read by active source. |
+| Paths | `default_root_dir` | Trainer/loggers/callbacks, validation/test text output, and tensor logger output. |
+| Paths | `checkpoint_path` | Base checkpoint during training and selected checkpoint during inference. |
+| Data | `dataset_dir` | Raw, split, and tokenized dataset paths. |
+| Data | `dataset_name` | CSV and pickle filename stem. |
+| Runtime | `accelerator` | Lightning `Trainer`. |
+| Runtime | `num_nodes` | SLURM Lightning `Trainer` only. |
+| Runtime | `num_workers` | All data loaders. |
+| Runtime | `devices` | SLURM Lightning `Trainer` only. |
+| Runtime | `use_slurm` | Chooses local or DDP/SLURM trainer construction. |
+| Training | `log_every_n_steps` | Lightning `Trainer`. |
+| Training | `check_val_every_n_epoch` | Present but its two trainer arguments are commented out. |
+| Training | `val_check_interval` | Lightning `Trainer`. |
+| Training | `batch_size` | Training, validation, and test data loaders. |
+| Training | `gradient_accumulation_steps` | Lightning `accumulate_grad_batches`. |
+| Training | `num_epochs` | Lightning `max_epochs`. |
+| Training | `lr` | Adam optimizer for IRM parameters. |
+| Training | `gamma` | Per-epoch `StepLR` multiplier. |
+| Training | `seed` | `pytorch_lightning.seed_everything(..., workers=True)`. |
+| Training | `early_stopping` | `EarlyStopping` patience for `val_loss`. |
+| Training | `save_top_k` | `ModelCheckpoint`. |
+| Training | `save_predictions_during_training` | Enables decoded validation prediction output. |
+| Training | `regularize_loss` | Adds scaled L1 magnitude of the current IRM output to language-model loss. |
+| Inference | `max_gen_len` | Used by the injected model's Lightning `test_step`; the active standalone inference loop instead hardcodes `max_length = 100`. |
+| Logging | `do_logging` | Constructs and invokes `tensor_logger` from `IRM`. |
+| Logging | `experiment_name` | Tensor-logging output subdirectory. |
+| Hugging Face | `from_pretrained` | Used by legacy wrappers in `src/lightning/`; not used by active injected construction. |
+| Hugging Face | `model_name` | Hugging Face tokenizer loading and the `hf_load` intent; active `hf_load` hardcodes a different model string. |
+| Hugging Face | `model_config` | Passed to `transformers.LlamaConfig`; also supplies IRM hidden size, sequence length, and number of layers, and `DataModule` maximum length. |
+
+## `model_config`
+
+The nested keys in the checked-in YAML are `attention_bias`,
+`attention_dropout`, `bos_token_id`, `eos_token_id`, `hidden_act`,
+`hidden_size`, `initializer_range`, `intermediate_size`,
+`max_position_embeddings`, `model_type`, `num_attention_heads`,
+`num_hidden_layers`, `num_key_value_heads`, `pretraining_tp`, `rms_norm_eps`,
+`rope_scaling`, `rope_theta`, `tie_word_embeddings`, `torch_dtype`,
+`transformers_version`, `use_cache`, and `vocab_size`.
+
+`src/utils/create_config.py:get_HF_config()` hardcodes these values for Llama 2 7B
+and 13B, treating chat and non-chat names as the same architecture. Both profiles
+override the original model context length with `max_position_embeddings: 128`.
+The writer relies on YAML spellings stored as strings (`"true"`, `"false"`,
+`".00001"`, and `"~"`) so the emitted YAML is parsed into booleans, a float, and
+null. Any unrecognized model name raises `ValueError("Invalid model name specified.")`.
+
+## Known Configuration Inconsistencies
+
+- `create_config_dict` defaults `use_slurm` and several booleans to strings; their
+  unquoted YAML output later becomes actual booleans.
+- The checked-in `dataset_dir` contains `dataset/` while the repository directory is
+  named `datasets/`, and it points at a machine-specific absolute path.
+- Configuration construction creates parent directories as a side effect.
+- Training and inference share keys that one of them does not need.
+- The planned validated configuration and `ModelFactory` inputs are future work.
+  Current entrypoints still use only the flat `Struct` path.

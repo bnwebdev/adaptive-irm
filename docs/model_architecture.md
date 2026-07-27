@@ -1,0 +1,81 @@
+# Model Architecture
+
+## Base and Injected Implementations
+
+`src/llama_models/llama_model.py` and
+`src/llama_models/llama_for_causal.py` are local copies of the Hugging Face Llama
+decoder and causal language-model implementation. The base causal model subclasses
+`LlamaPreTrainedModel` and contains the copied `LlamaModel` plus an `lm_head`.
+
+The injected branch consists of:
+
+- `InjectedLlamaModel` in `src/llama_models/injected_llama_model.py`, which creates
+  one shared `IRM` and passes that same module to every decoder layer;
+- `InjectedLlamaDecoderLayer`, a copied decoder layer that calls the IRM after the
+  attention residual and adds a selected delta before the layer MLP; and
+- `LlamaForCausalLM` in `src/llama_models/injected_llama_for_causal.py`, which
+  combines Hugging Face `LlamaPreTrainedModel` behavior with PyTorch Lightning
+  training hooks in the same class.
+
+The injected causal model builds `transformers.LlamaConfig` from the unrestricted
+experiment configuration's `model_config`, creates `InjectedLlamaModel`, and creates
+an untied linear `lm_head`. Its forward method computes ordinary shifted-token
+cross-entropy. When `regularize_loss` is true, it adds
+`(1e-4 / number_of_target_layers) * sum(abs(irm.weights))`.
+
+## IRM Network
+
+`src/llama_models/irm.py:IRM` reads the hidden size and target layer list from the
+shared configuration. With the default `size_modifier=3`, its feed-forward network
+is:
+
+```text
+hidden_size
+  -> Linear(hidden_size, hidden_size * 3) -> ReLU
+  -> Linear(hidden_size * 3, hidden_size * 3) -> ReLU
+  -> Linear(hidden_size * 3, hidden_size * 3) -> ReLU
+  -> Linear(hidden_size * 3, hidden_size * 3) -> ReLU
+  -> Linear(hidden_size * 3, hidden_size * number_of_target_layers)
+```
+
+The IRM runs on the hidden states after layer 0 self-attention has been added to its
+residual. It stores, rather than returns, its reshaped output:
+
+```python
+raw_output = irm_network(source_hidden_states)
+layer_deltas = raw_output.view(
+    batch_size,
+    sequence_length,
+    hidden_size,
+    number_of_target_layers,
+)
+```
+
+For each decoder layer whose index occurs in `IRM_layers`,
+`get_layer_weights(layer_index)` selects the matching final-dimension slice and
+`injected_operation` adds it to that layer's post-attention residual. The layer then
+applies post-attention normalization, the Llama MLP, and the MLP residual as usual.
+
+```text
+layer 0 attention output + residual
+  -> shared IRM feed-forward network
+  -> reshape into one delta per configured target layer
+  -> at each configured layer, add its delta after the attention residual
+  -> continue into that target layer's post-attention norm and MLP
+```
+
+Layer 0 can both produce the IRM output and receive its own selected delta. The source
+layer is not configurable in the current implementation.
+
+## Activation and Logging
+
+`IRM.active_irm` defaults to true. `deactivate()` preserves IRM computation and
+stored weights but makes `injected_operation` return the unmodified language-model
+hidden states; `activate()` restores addition.
+
+When `do_logging` is true, `IRM` creates `utils.tensor_logger.tensor_logger`.
+Every IRM forward writes per-token, per-layer delta values to CSV. Calling
+`LlamaForCausalLM.log_irm()` delegates through `InjectedLlamaModel.log_irm()` to
+`IRM.logModel()`, which advances prompt state and generates heatmaps from those CSVs.
+The logger writes below
+`{default_root_dir}/results/{experiment_name}/`.
