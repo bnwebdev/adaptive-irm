@@ -124,6 +124,17 @@ ModelSpec(provider, profile, weights_path)
 It contains no dataset, training, inference, runtime, or output fields. IRM
 attachment receives the separate `IRMSpec`.
 
+For the Llama provider, `model.profile` selects one of the entries in
+`configs/model_profiles/llama.yaml`. The available names are
+`llama2_7b_chat` and `llama2_13b_chat`. Each entry contains only the Hugging Face
+model identifier, tokenizer identifier, and provider-owned architecture overrides.
+Dataset paths, IRM layer choices, training settings, runtime devices, output paths,
+and credentials remain outside provider profiles.
+
+`configuration.load_yaml_mapping` is the shared YAML reader used by both the
+experiment loader and model-profile resolver. It requires a mapping at the document
+root and reports invalid YAML through `ConfigurationError`.
+
 The loader raises `configuration.ConfigurationError` while reading configuration
 when required sections are absent, model identity strings are empty, IRM layers are
 invalid, or numeric runtime/training constraints are invalid. Paths are converted to

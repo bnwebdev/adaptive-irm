@@ -4,6 +4,7 @@ from configuration.experiment_config import ExperimentConfig
 from configuration.inference_spec import InferenceSpec
 from configuration.irm_spec import IRMSpec
 from configuration.load_experiment_config import load_experiment_config
+from configuration.load_yaml_mapping import load_yaml_mapping
 from configuration.model_spec import ModelSpec
 from configuration.output_spec import OutputSpec
 from configuration.runtime_spec import RuntimeSpec
@@ -20,4 +21,5 @@ __all__ = [
     "RuntimeSpec",
     "TrainingSpec",
     "load_experiment_config",
+    "load_yaml_mapping",
 ]

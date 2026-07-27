@@ -23,6 +23,28 @@ an untied linear `lm_head`. Its forward method computes ordinary shifted-token
 cross-entropy. When `regularize_loss` is true, it adds
 `(1e-4 / number_of_target_layers) * sum(abs(irm.weights))`.
 
+## Additive Llama Profile Resolution
+
+`src/model_profiles/` now isolates provider-owned Llama identity and architecture
+facts from experiment choices. `LlamaProfileResolver` reads
+`configs/model_profiles/llama.yaml` and returns an immutable
+`ResolvedModelProfile` containing:
+
+- provider and profile names;
+- Hugging Face model and tokenizer identifiers; and
+- architecture overrides for model construction.
+
+The resolved profile exposes `hidden_size`, `number_of_hidden_layers`, and
+`maximum_sequence_length` as named properties. The checked-in 7B and 13B chat
+profiles retain the corresponding values from `get_HF_config()`, including the
+existing 128-token maximum sequence length.
+
+An unknown name raises `UnknownModelProfileError` and lists the available profile
+names. This resolver is additive in Task 2: `get_HF_config()`, the legacy
+`model_config`, and all current model-construction entrypoints remain unchanged.
+The provider and factory introduced by later tasks will consume the resolved
+profile.
+
 ## IRM Network
 
 `src/llama_models/irm.py:IRM` reads the hidden size and target layer list from the

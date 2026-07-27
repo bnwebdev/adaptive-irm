@@ -1,0 +1,6 @@
+ARCHITECTURE_OVERRIDES = "architecture_overrides"
+HIDDEN_SIZE = "hidden_size"
+MAXIMUM_POSITION_EMBEDDINGS = "max_position_embeddings"
+MODEL_ID = "model_id"
+NUMBER_OF_HIDDEN_LAYERS = "num_hidden_layers"
+TOKENIZER_ID = "tokenizer_id"

@@ -1,6 +1,6 @@
 model:
   provider: llama
-  profile: llama-2-7b-chat
+  profile: llama2_7b_chat
 
 output:
   root_directory: ../runs/example

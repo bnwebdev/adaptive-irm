@@ -5,7 +5,7 @@
 1. Architecture Refactoring [IN PROGRESS]
    - Task 0: Document the current implementation [DONE]
    - Task 1: Define the factory input configuration [DONE]
-   - Task 2: Isolate Llama model values in a profile resolver [TODO]
+   - Task 2: Isolate Llama model values in a profile resolver [DONE]
    - Task 3: Add provider registry and model factory [TODO]
    - Task 4: Migrate tokenizer and base model creation [TODO]
    - Task 5: Expose IRM through InjectionHandle [TODO]
