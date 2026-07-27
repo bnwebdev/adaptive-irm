@@ -87,6 +87,9 @@ Prefer small tasks and reviewable commits. Each task should implement one concer
 ## Validation and Commits
 
 - A task corresponds to one focused commit unless the user asks for a different commit structure.
+- After every task or edit, leave all new changes unstaged so the user can compare committed and already-staged content against the unstaged work.
+- Do not stage files or modify the existing Git index unless the user explicitly asks for staging.
+- Do not create a commit unless the user explicitly asks for a commit.
 - Add focused validation with the task that introduces the behavior.
 - Do not mix logical changes with broad renames, formatting passes, or unrelated cleanup.
 - Before completing a task, inspect the diff and confirm that only approved task scope is present.
