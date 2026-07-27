@@ -84,3 +84,34 @@ commented out in both branches.
 
 Lightning saves complete training checkpoints, not IRM-only artifacts. No test phase
 is invoked by `injected_train.py`.
+
+## Additive Model-Independent Training Task
+
+`training.CausalLMTrainingTask` is available for the factory migration but is not
+yet used by `injected_train.py`. It accepts an IRM `ModelBundle` and `TrainingSpec`
+without importing Llama or knowing any provider-specific layer paths.
+
+Construction applies `IRMFreezePolicy`, which rejects base bundles and bundles
+without an injection handle. The policy first freezes the complete language model,
+then enables exactly the parameters exposed by `model_bundle.injection`. An
+identity-based validation rejects any other trainable model parameters. The Adam
+optimizer receives that same parameter list and uses `training.learning_rate`; its
+epoch-level `StepLR` uses `training.learning_rate_gamma`.
+
+The generic task delegates forward calls to the bundled language model. Its training
+step logs `train_loss`, while validation logs epoch-level `val_loss` and
+`val_perplexity`. Validation returns detached argmax token IDs for optional output
+handling but does not construct paths or write files.
+
+`ValidationPredictionWriter` owns validation prediction output separately from the
+language model. The callback accepts `OutputSpec`, decodes validation token IDs with
+the bundled tokenizer, and, when `training.save_predictions` is enabled, appends
+epoch-prefixed predictions to:
+
+```text
+{output.root_directory}/validation_predictions.txt
+```
+
+Task 9 will connect the production training entrypoint, factory-created bundle,
+generic task, callback, data module, trainer, and checkpoint flow. Until that task is
+approved and completed, the legacy training behavior described above remains active.

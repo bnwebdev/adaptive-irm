@@ -113,3 +113,15 @@ so a base-only checkpoint cannot silently run as an untrained IRM model.
 During inference, base mode loads `model.weights_path` when supplied. IRM and compare
 modes require and load `irm.checkpoint_path`. The current files remain full model
 state dictionaries; there is no IRM-only checkpoint format or checkpoint conversion.
+
+## Generic Training Task State
+
+The additive `CausalLMTrainingTask` retains model-level state keys by delegating
+`state_dict()` and `load_state_dict()` directly to its bundled language model.
+Wrapping a factory IRM bundle therefore does not add a `language_model.` prefix:
+canonical IRM keys continue to begin with `model.irm.network.`.
+
+The generic task still exposes the full language-model state dictionary even though
+`IRMFreezePolicy` makes only injection-handle parameters trainable. It does not
+introduce an IRM-only checkpoint shape. Production checkpoint saving remains on the
+legacy Lightning path until Task 9 connects the generic task to the trainer.
