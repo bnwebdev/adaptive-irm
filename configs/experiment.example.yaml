@@ -1,0 +1,7 @@
+model:
+  provider: llama
+  profile: llama-2-7b-chat
+
+output:
+  root_directory: ../runs/example
+  experiment_name: example

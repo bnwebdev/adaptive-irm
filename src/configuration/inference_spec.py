@@ -1,0 +1,11 @@
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class InferenceSpec:
+    max_new_tokens: int = 100
+    do_sample: bool = True
+    temperature: float | None = None
+    top_p: float | None = None
+    repetition_penalty: float | None = None
+    prompts: tuple[str, ...] = ()

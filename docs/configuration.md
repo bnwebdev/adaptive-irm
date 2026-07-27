@@ -85,5 +85,47 @@ null. Any unrecognized model name raises `ValueError("Invalid model name specifi
   named `datasets/`, and it points at a machine-specific absolute path.
 - Configuration construction creates parent directories as a side effect.
 - Training and inference share keys that one of them does not need.
-- The planned validated configuration and `ModelFactory` inputs are future work.
-  Current entrypoints still use only the flat `Struct` path.
+- Current entrypoints still use only the flat `Struct` path.
+
+## Additive Validated Configuration
+
+`src/configuration/` now provides an additive, immutable configuration path for the
+future model-factory migration. It does not replace or change the legacy loading
+described above. `src/injected_train.py`, `src/injected_inference.py`, and
+`src/tokenize_data.py` continue to use `Struct`.
+
+The public loader is:
+
+```python
+from pathlib import Path
+
+from configuration import load_experiment_config
+
+configuration = load_experiment_config(
+    Path("../configs/experiment.example.yaml")
+)
+```
+
+`load_experiment_config` parses YAML into frozen `ModelSpec`, `IRMSpec`, `DataSpec`,
+`TrainingSpec`, `InferenceSpec`, `RuntimeSpec`, `OutputSpec`, and
+`ExperimentConfig` dataclasses. YAML lists for IRM target layers and inference
+prompts become tuples so collection contents are immutable as well.
+
+Only `model` and `output` are required sections. `runtime` receives defaults when
+omitted; `irm`, `data`, `training`, and `inference` are optional. The minimal example
+is `configs/experiment.example.yaml`.
+
+The model-factory input is deliberately limited to:
+
+```text
+ModelSpec(provider, profile, weights_path)
+```
+
+It contains no dataset, training, inference, runtime, or output fields. IRM
+attachment receives the separate `IRMSpec`.
+
+The loader raises `configuration.ConfigurationError` while reading configuration
+when required sections are absent, model identity strings are empty, IRM layers are
+invalid, or numeric runtime/training constraints are invalid. Paths are converted to
+`pathlib.Path` without requiring them to exist, allowing configuration creation
+before artifacts are produced.
