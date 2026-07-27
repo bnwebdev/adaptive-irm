@@ -32,7 +32,8 @@ The device is CUDA only when `CUDA_VISIBLE_DEVICES` is present; otherwise it is 
 - `irm_load` creates the injected causal model from the tokenizer and full
   configuration, then strictly loads `checkpoint["state_dict"]`.
 - `irm_deactivated` performs the same injected load and then calls
-  `model.model.irm.deactivate()`, causing target layers to ignore IRM deltas.
+  `model.get_injection_handle().disable()`, causing target layers to ignore IRM
+  deltas.
 
 Both base branches use the model and tokenizer from their bundle, including the slow
 tokenizer implementation and profile-owned identifiers. They do not call the
@@ -68,5 +69,7 @@ SentencePiece decodes the nested generated list, while Hugging Face uses the pri
 decoded output; it does not write generated text to a result file.
 
 After every IRM prompt, the code calls `model.log_irm()`. Base branches skip this
-IRM-only method. For the active injected branch, `do_logging: true` makes the logger
-turn captured IRM CSV values into heatmaps; with logging false, the call is a no-op.
+IRM-only method. For the active injected branch, `do_logging: true` makes the
+external `LegacyTensorReporter` turn tensor diagnostics into CSV values and
+heatmaps; with logging false, the call is a no-op. `FeedForwardIRM` itself performs
+no logging or tensor conversion.

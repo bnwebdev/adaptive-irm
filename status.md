@@ -8,7 +8,7 @@
    - Task 2: Isolate Llama model values in a profile resolver [DONE]
    - Task 3: Add provider registry and model factory [DONE]
    - Task 4: Migrate tokenizer and base model creation [DONE]
-   - Task 5: Expose IRM through InjectionHandle [TODO]
+   - Task 5: Expose IRM through InjectionHandle [DONE]
    - Task 6: Implement Llama provider IRM attachment [TODO]
    - Task 7: Unify base and IRM inference [TODO]
    - Task 8: Add model-independent IRM training task [TODO]

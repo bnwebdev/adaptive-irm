@@ -1,0 +1,31 @@
+from abc import ABC
+from abc import abstractmethod
+from typing import Any
+
+import torch
+from torch import nn
+
+
+class InjectionModule(nn.Module, ABC):
+    @abstractmethod
+    def compute(
+        self,
+        source_hidden_states: torch.Tensor,
+    ) -> None:
+        ...
+
+    @abstractmethod
+    def apply(
+        self,
+        layer_index: int,
+        hidden_states: torch.Tensor,
+    ) -> torch.Tensor:
+        ...
+
+    @abstractmethod
+    def set_enabled(self, enabled: bool) -> None:
+        ...
+
+    @abstractmethod
+    def diagnostics(self) -> dict[str, Any]:
+        ...

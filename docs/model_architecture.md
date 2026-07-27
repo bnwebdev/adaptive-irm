@@ -10,7 +10,7 @@ decoder and causal language-model implementation. The base causal model subclass
 The injected branch consists of:
 
 - `InjectedLlamaModel` in `src/llama_models/injected_llama_model.py`, which creates
-  one shared `IRM` and passes that same module to every decoder layer;
+  one shared `FeedForwardIRM` and passes that same module to every decoder layer;
 - `InjectedLlamaDecoderLayer`, a copied decoder layer that calls the IRM after the
   attention residual and adds a selected delta before the layer MLP; and
 - `LlamaForCausalLM` in `src/llama_models/injected_llama_for_causal.py`, which
@@ -79,11 +79,21 @@ factory model's state dictionary, while base inference consumes both the model a
 tokenizer from a base bundle. IRM inference, training, and data preparation still use
 their legacy direct construction paths.
 
-## IRM Network
+## Model-Independent Injection Contract
 
-`src/llama_models/irm.py:IRM` reads the hidden size and target layer list from the
-shared configuration. With the default `size_modifier=3`, its feed-forward network
-is:
+`src/injection/` now owns the model-independent injection boundary.
+`InjectionModule` defines computation, layer application, activation, and tensor
+diagnostics. `InjectionHandle` is the supported external API: it exposes only the
+injection parameters, enables or disables application, returns diagnostics, and can
+invoke an optional detach callback. The legacy causal model exposes its handle
+through `get_injection_handle()`; external callers no longer need to know the
+internal `model.irm` path.
+
+`FeedForwardIRM` implements this contract. It receives explicit hidden-size and
+target-layer values and contains no configuration, environment, device-selection,
+or logging logic. Because it is registered beneath the language model, ordinary
+`model.to(device)` calls move its parameters. With the default `size_modifier=3`,
+its feed-forward network is:
 
 ```text
 hidden_size
@@ -94,8 +104,9 @@ hidden_size
   -> Linear(hidden_size * 3, hidden_size * number_of_target_layers)
 ```
 
-The IRM runs on the hidden states after layer 0 self-attention has been added to its
-residual. It stores, rather than returns, its reshaped output:
+The legacy injected Llama still runs the IRM on hidden states after layer 0
+self-attention has been added to its residual. `compute()` stores, rather than
+returns, its reshaped output:
 
 ```python
 raw_output = irm_network(source_hidden_states)
@@ -107,10 +118,12 @@ layer_deltas = raw_output.view(
 )
 ```
 
-For each decoder layer whose index occurs in `IRM_layers`,
-`get_layer_weights(layer_index)` selects the matching final-dimension slice and
-`injected_operation` adds it to that layer's post-attention residual. The layer then
-applies post-attention normalization, the Llama MLP, and the MLP residual as usual.
+For each decoder layer whose index occurs in `IRM_layers`, `apply()` selects the
+matching final-dimension slice and adds it to that layer's post-attention residual.
+The layer then applies post-attention normalization, the Llama MLP, and the MLP
+residual as usual. Applying an enabled IRM before `compute()`, selecting a
+non-target layer, or applying a mismatched tensor shape raises a specific runtime
+error. A disabled IRM returns the exact input tensor unchanged.
 
 ```text
 layer 0 attention output + residual
@@ -125,13 +138,13 @@ layer is not configurable in the current implementation.
 
 ## Activation and Logging
 
-`IRM.active_irm` defaults to true. `deactivate()` preserves IRM computation and
-stored weights but makes `injected_operation` return the unmodified language-model
-hidden states; `activate()` restores addition.
+Injection is enabled by default. `InjectionHandle.disable()` preserves computation
+and the latest diagnostic deltas but makes target-layer application return the
+unmodified hidden states; `enable()` restores delta addition.
 
-When `do_logging` is true, `IRM` creates `utils.tensor_logger.tensor_logger`.
-Every IRM forward writes per-token, per-layer delta values to CSV. Calling
-`LlamaForCausalLM.log_irm()` delegates through `InjectedLlamaModel.log_irm()` to
-`IRM.logModel()`, which advances prompt state and generates heatmaps from those CSVs.
-The logger writes below
-`{default_root_dir}/results/{experiment_name}/`.
+`FeedForwardIRM.diagnostics()` returns its latest delta tensor without converting,
+writing, or visualizing it. For the active legacy path, `LegacyTensorReporter`
+receives those diagnostics and preserves the existing per-token CSV and prompt
+heatmap workflow when `do_logging` is true. The reporter writes below
+`{default_root_dir}/results/{experiment_name}/`; the neural module itself has no
+filesystem or plotting dependency.

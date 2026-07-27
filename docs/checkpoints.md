@@ -55,15 +55,20 @@ the checkpoint.
 The canonical IRM parameters are identifiable by keys beginning with:
 
 ```text
-model.irm.basic_forward.
+model.irm.network.
 ```
 
 The sequential network's parameterized layers are indices `0`, `2`, `4`, `6`, and
 `8`, each with `weight` and `bias`. Because the same IRM module is also registered
 on every `InjectedLlamaDecoderLayer`, a state dictionary can additionally expose
-aliased paths beginning `model.layers.<layer>.irm.basic_forward.`. Consumers should
+aliased paths beginning `model.layers.<layer>.irm.network.`. Consumers should
 not infer an IRM-only file format from either prefix; current checkpoints contain
 the full model.
+
+`FeedForwardIRM` translates the previous `basic_forward` key segment to `network`
+during state loading. Existing injected checkpoints using canonical or aliased
+`basic_forward` paths therefore remain loadable even though newly saved state
+dictionaries use the clearer `network` name.
 
 ## Loading During Inference
 

@@ -32,14 +32,20 @@ model.load_state_dict(checkpoint["state_dict"], strict=False)
 for parameter in model.parameters():
     parameter.requires_grad = False
 
-for parameter in model.model.irm.parameters():
+injection_handle = model.get_injection_handle()
+for parameter in injection_handle.parameters():
     parameter.requires_grad = True
 ```
 
 The model is moved to CUDA only when `CUDA_VISIBLE_DEVICES` exists; otherwise it is
-moved to CPU. The optimizer independently selects only
-`model.model.irm.parameters()`, using Adam with `lr`, followed by a `StepLR` scheduler
-with step size 1 and `gamma`.
+moved to CPU. The registered `FeedForwardIRM` follows that model move and performs
+no environment or device selection of its own. The optimizer independently selects
+only `model.get_injection_handle().parameters()`, using Adam with `lr`, followed by
+a `StepLR` scheduler with step size 1 and `gamma`.
+
+The handle returns the exact parameter iterator of the injection module. Loss
+regularization also obtains the latest delta tensor through handle diagnostics
+instead of reaching through `model.model.irm`.
 
 ## Data and Training Steps
 

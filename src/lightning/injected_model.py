@@ -183,6 +183,12 @@ class Model(LightningModule):
         print('Final scores: ', scores)
     
     def configure_optimizers(self):
-        optimizer = torch.optim.Adam(self.model.irm.parameters(), lr=self.config.lr)
+        injection_parameters = (
+            self.model.get_injection_handle().parameters()
+        )
+        optimizer = torch.optim.Adam(
+            injection_parameters,
+            lr=self.config.lr,
+        )
         lr_scheduler = torch.optim.lr_scheduler.StepLR(optimizer, 1, self.config.gamma)
         return [optimizer], [lr_scheduler]

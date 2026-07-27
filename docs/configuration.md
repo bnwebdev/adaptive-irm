@@ -29,7 +29,7 @@ dictionary with `write_config_file`.
 | Tokenizer | `tokenizer_path` | Data tokenization and the SentencePiece runtime path. Hugging Face training/inference instead load `model_name`. |
 | Tokenizer | `pad_id` | Placeholder overwritten after tokenizer construction; read by `IRM` only as part of the shared configuration surface. |
 | Tokenizer | `vocab_size` | Overwritten for SentencePiece; read by `IRM`; the injected model vocabulary comes from `model_config`. |
-| IRM | `IRM_layers` | `IRM.injection_layers`; determines output width and decoder layers receiving deltas. |
+| IRM | `IRM_layers` | `FeedForwardIRM.target_layers`; determines output width and decoder layers receiving deltas. |
 | IRM | `loss_function_index` | Written by the configuration creator but not read by active source. |
 | Paths | `default_root_dir` | Trainer/loggers/callbacks, validation/test text output, and tensor logger output. |
 | Paths | `checkpoint_path` | Base checkpoint during training and selected checkpoint during inference. |
@@ -54,7 +54,7 @@ dictionary with `write_config_file`.
 | Training | `save_predictions_during_training` | Enables decoded validation prediction output. |
 | Training | `regularize_loss` | Adds scaled L1 magnitude of the current IRM output to language-model loss. |
 | Inference | `max_gen_len` | Used by the injected model's Lightning `test_step`; the active standalone inference loop instead hardcodes `max_length = 100`. |
-| Logging | `do_logging` | Constructs and invokes `tensor_logger` from `IRM`. |
+| Logging | `do_logging` | Constructs the legacy diagnostic reporter outside `FeedForwardIRM`. |
 | Logging | `experiment_name` | Tensor-logging output subdirectory. |
 | Hugging Face | `from_pretrained` | Used by legacy wrappers in `src/lightning/`; not used by active injected construction. |
 | Hugging Face | `model_name` | Hugging Face tokenizer loading and the `hf_load` intent; active `hf_load` hardcodes a different model string. |

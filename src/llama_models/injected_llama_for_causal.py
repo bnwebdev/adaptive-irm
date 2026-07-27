@@ -18,6 +18,7 @@ from transformers.cache_utils import Cache
 from transformers.modeling_outputs import CausalLMOutputWithPast
 
 from llama_models.injected_llama_model import InjectedLlamaModel
+from injection import InjectionHandle
 from pytorch_lightning import LightningModule
 
 
@@ -119,7 +120,9 @@ class LlamaForCausalLM(LlamaPreTrainedModel, LightningModule):
         self.vocab_size = self.hf_config.vocab_size
         self.lm_head = nn.Linear(self.hf_config.hidden_size, self.hf_config.vocab_size, bias=False)
 
-        self.l1_loss_alpha = 1e-4 / len(self.model.irm.injection_layers)
+        self.l1_loss_alpha = 1e-4 / len(
+            self.irm_config.IRM_layers
+        )
 
         # Initialize weights and apply final processing
         self.post_init()
@@ -129,6 +132,9 @@ class LlamaForCausalLM(LlamaPreTrainedModel, LightningModule):
 
     def log_irm(self):
         self.model.log_irm()
+
+    def get_injection_handle(self) -> InjectionHandle:
+        return InjectionHandle(self.model.irm)
 
     def get_input_embeddings(self):
         return self.model.embed_tokens
@@ -233,7 +239,17 @@ class LlamaForCausalLM(LlamaPreTrainedModel, LightningModule):
             loss = loss_fct(shift_logits, shift_labels)
             
             if self.irm_config.regularize_loss:
-                l1 = self.l1_loss_alpha * torch.sum(torch.abs(self.model.irm.weights))
+                latest_deltas = (
+                    self.get_injection_handle()
+                    .diagnostics()["latest_deltas"]
+                )
+                if latest_deltas is None:
+                    raise RuntimeError(
+                        "IRM diagnostics have no deltas for regularization"
+                    )
+                l1 = self.l1_loss_alpha * torch.sum(
+                    torch.abs(latest_deltas)
+                )
                 print(f"\nloss: {loss}      l1: {l1}")
                 loss += l1
                 print(f"sum: {loss}")
@@ -471,8 +487,12 @@ class LlamaForCausalLM(LlamaPreTrainedModel, LightningModule):
         print('Final scores: ', scores)
     
     def configure_optimizers(self):
-        params = self.model.irm.parameters()
-        optimizer = torch.optim.Adam(params, lr=self.irm_config.lr)
+        injection_parameters = (
+            self.get_injection_handle().parameters()
+        )
+        optimizer = torch.optim.Adam(
+            injection_parameters,
+            lr=self.irm_config.lr,
+        )
         lr_scheduler = torch.optim.lr_scheduler.StepLR(optimizer, 1, self.irm_config.gamma)
         return [optimizer], [lr_scheduler]
-

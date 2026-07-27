@@ -24,7 +24,8 @@ from transformers import LlamaConfig as HFConfig
 import warnings
 from typing import List, Optional, Union, Tuple
 
-from llama_models.irm import IRM
+from injection import FeedForwardIRM
+from injection.legacy_tensor_reporter import LegacyTensorReporter
 
 logger = logging.get_logger(__name__)
 
@@ -37,12 +38,19 @@ LLAMA_ATTENTION_CLASSES = {
 
 
 class InjectedLlamaDecoderLayer(nn.Module):
-    def __init__(self, config: LlamaConfig, layer_idx: int, irm=None):
+    def __init__(
+        self,
+        config: LlamaConfig,
+        layer_idx: int,
+        irm=None,
+        injection_reporter=None,
+    ):
         super().__init__()
         self.hidden_size = config.hidden_size
         
         self.layer_idx = layer_idx
         self.irm = irm
+        self.injection_reporter = injection_reporter
 
         self.self_attn = LLAMA_ATTENTION_CLASSES[config._attn_implementation](config=config, layer_idx=layer_idx)
 
@@ -98,10 +106,17 @@ class InjectedLlamaDecoderLayer(nn.Module):
         hidden_states = residual + hidden_states
         # self irm
         if self.layer_idx == 0:
-            self.irm(hidden_states)
+            self.irm.compute(hidden_states)
+            if self.injection_reporter is not None:
+                self.injection_reporter.record(
+                    self.irm.diagnostics()
+                )
         
-        if self.layer_idx in self.irm.injection_layers:
-            hidden_states = self.irm.injected_operation(self.layer_idx, hidden_states)
+        if self.layer_idx in self.irm.target_layers:
+            hidden_states = self.irm.apply(
+                self.layer_idx,
+                hidden_states,
+            )
 
         # Fully Connected
         residual = hidden_states
@@ -220,15 +235,37 @@ class InjectedLlamaModel(LlamaPreTrainedModel):
 
         super().__init__(config)
 
-        self.irm = IRM(irm_config)
+        self.irm = FeedForwardIRM(
+            hidden_size=config.hidden_size,
+            target_layers=irm_config.IRM_layers,
+        )
         self.irm_config = irm_config
+        if irm_config.do_logging:
+            self.injection_reporter = LegacyTensorReporter(
+                number_of_hidden_layers=(
+                    config.num_hidden_layers
+                ),
+                experiment_name=irm_config.experiment_name,
+                target_layers=list(irm_config.IRM_layers),
+                output_directory=irm_config.default_root_dir,
+            )
+        else:
+            self.injection_reporter = None
 
         self.padding_idx = config.pad_token_id
         self.vocab_size = config.vocab_size
 
         self.embed_tokens = nn.Embedding(config.vocab_size, config.hidden_size, self.padding_idx)
         self.layers = nn.ModuleList(
-            [InjectedLlamaDecoderLayer(config, layer_idx, self.irm) for layer_idx in range(config.num_hidden_layers)]
+            [
+                InjectedLlamaDecoderLayer(
+                    config,
+                    layer_index,
+                    self.irm,
+                    self.injection_reporter,
+                )
+                for layer_index in range(config.num_hidden_layers)
+            ]
         )
         self.norm = LlamaRMSNorm(config.hidden_size, eps=config.rms_norm_eps)
         self.gradient_checkpointing = False
@@ -240,7 +277,8 @@ class InjectedLlamaModel(LlamaPreTrainedModel):
         self.post_init()
 
     def log_irm(self):
-        self.irm.logModel()
+        if self.injection_reporter is not None:
+            self.injection_reporter.finish_prompt()
 
     def get_input_embeddings(self):
         return self.embed_tokens

@@ -56,7 +56,8 @@ def train(config):
     for param in model.parameters():
         param.requires_grad = False
     # Except the IRM parameters
-    for irm_param in model.model.irm.parameters():
+    injection_handle = model.get_injection_handle()
+    for irm_param in injection_handle.parameters():
         irm_param.requires_grad = True
 
     dm = DataModule(config, tokenizer)

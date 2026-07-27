@@ -69,7 +69,7 @@ def generate_from_model(
         model.load_state_dict(checkpoint["state_dict"])
 
         if model_type == "irm_deactivated":
-            model.model.irm.deactivate()
+            model.get_injection_handle().disable()
     else:
         raise ValueError(f"Unknown model type: {model_type}")
 

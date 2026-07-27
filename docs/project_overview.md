@@ -42,7 +42,9 @@ the additive configuration, profiles, factory, and migrated base runtime paths.
   and injected Lightning wrappers. The active injected training entrypoint imports
   its model directly from `src/llama_models/injected_llama_for_causal.py`.
 - `src/llama_models/` contains copied base Llama code, the injected Llama decoder and
-  causal language model, and `IRM`.
+  causal language model.
+- `src/injection/` contains the model-independent injection contract,
+  `FeedForwardIRM`, its public handle, and the legacy tensor-reporting adapter.
 - `src/sp_tokenizer/` contains the optional SentencePiece tokenizer wrapper and
   tokenizer maintenance/training scripts.
 - `src/utils/` contains the unrestricted configuration `Struct`, flat YAML creation
