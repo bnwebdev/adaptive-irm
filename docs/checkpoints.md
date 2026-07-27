@@ -5,8 +5,7 @@
 `src/setup.py` accepts a validated experiment configuration path:
 
 ```bash
-cd src
-python3 setup.py ../configs/experiment.example.yaml
+python3 src/setup.py configs/experiment.example.yaml
 ```
 
 The script constructs a base bundle through the registered `ModelFactory`. The selected

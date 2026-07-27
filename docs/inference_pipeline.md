@@ -2,27 +2,27 @@
 
 ## Entrypoint and Modes
 
-Inference is started from `src/` with an explicit mode:
+Inference is started from the repository root with an explicit mode:
 
 ```bash
-python3 injected_inference.py \
-  ../configs/<configuration>.yaml \
+python3 src/injected_inference.py \
+  configs/<configuration>.yaml \
   --variant base
 
-python3 injected_inference.py \
-  ../configs/<configuration>.yaml \
+python3 src/injected_inference.py \
+  configs/<configuration>.yaml \
   --variant irm
 
-python3 injected_inference.py \
-  ../configs/<configuration>.yaml \
+python3 src/injected_inference.py \
+  configs/<configuration>.yaml \
   --variant compare
 ```
 
 `--prompt` may be repeated to override `inference.prompts`:
 
 ```bash
-python3 injected_inference.py \
-  ../configs/<configuration>.yaml \
+python3 src/injected_inference.py \
+  configs/<configuration>.yaml \
   --variant compare \
   --prompt "First prompt" \
   --prompt "Second prompt"

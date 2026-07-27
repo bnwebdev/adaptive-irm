@@ -2,10 +2,11 @@
 
 ## Entrypoint and Configuration
 
-Training is started from `src/` with a validated experiment configuration:
+Training is started from the repository root with a validated experiment
+configuration:
 
 ```bash
-python3 injected_train.py ../configs/training.example.yaml
+python3 src/injected_train.py configs/training.example.yaml
 ```
 
 `src/injected_train.py` only parses the configuration path and calls

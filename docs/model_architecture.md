@@ -1,32 +1,15 @@
 # Model Architecture
 
-## Legacy Copied Implementations
+## Hugging Face Model Implementation
 
-`src/llama_models/llama_model.py` and
-`src/llama_models/llama_for_causal.py` are local copies of the Hugging Face Llama
-decoder and causal language-model implementation. The base causal model subclasses
-`LlamaPreTrainedModel` and contains the copied `LlamaModel` plus an `lm_head`.
+The repository uses `AutoModelForCausalLM` as the language-model implementation.
+It does not contain copied Llama decoder or causal-model classes. Provider-owned
+hooks add IRM behavior without combining the Hugging Face model and PyTorch
+Lightning training code.
 
-These copied implementations remain in the repository for compatibility but are no
-longer constructed by production setup, training, or inference. The legacy injected
-branch consists of:
-
-- `InjectedLlamaModel` in `src/llama_models/injected_llama_model.py`, which creates
-  one shared `FeedForwardIRM` and passes that same module to every decoder layer;
-- `InjectedLlamaDecoderLayer`, a copied decoder layer that calls the IRM after the
-  attention residual and adds a selected delta before the layer MLP; and
-- `LlamaForCausalLM` in `src/llama_models/injected_llama_for_causal.py`, which
-  combines Hugging Face `LlamaPreTrainedModel` behavior with PyTorch Lightning
-  training hooks in the same class.
-
-The legacy injected causal model builds `transformers.LlamaConfig` from the unrestricted
-experiment configuration's `model_config`, creates `InjectedLlamaModel`, and creates
-an untied linear `lm_head`. Its forward method computes ordinary shifted-token
-cross-entropy. When `regularize_loss` is true, it adds
-`(1e-4 / number_of_target_layers) * sum(abs(irm.weights))`.
-Factory-backed training uses the Hugging Face causal-model loss through
-`CausalLMTrainingTask`; the legacy `regularize_loss` addition is not active on that
-path.
+`CausalLMTrainingTask` uses the Hugging Face causal-model loss. Although
+`IRMSpec.regularize_loss` remains in the validated configuration for compatibility,
+no additional legacy L1 term is applied.
 
 ## Llama Profile Resolution
 
@@ -41,12 +24,11 @@ facts from experiment choices. `LlamaProfileResolver` reads
 
 The resolved profile exposes `hidden_size`, `number_of_hidden_layers`, and
 `maximum_sequence_length` as named properties. The checked-in 7B and 13B chat
-profiles retain the corresponding values from `get_HF_config()`, including the
-existing 128-token maximum sequence length.
+profiles retain the architecture values used by the project, including the existing
+128-token maximum sequence length.
 
 An unknown name raises `UnknownModelProfileError` and lists the available profile
-names. `get_HF_config()` and legacy `model_config` remain only for inactive or
-standalone legacy utilities.
+names. Experiment configuration does not carry a model architecture dictionary.
 
 ## Provider and Factory Boundary
 
@@ -95,10 +77,9 @@ the model-independent `InferenceRunner`. Training wraps an IRM bundle in
 `InjectionModule` defines computation, layer application, activation, and tensor
 diagnostics. `InjectionHandle` is the supported external API: it exposes only the
 injection parameters, enables or disables application, returns diagnostics, and can
-invoke an optional detach callback. The legacy causal model exposes its handle
-through `get_injection_handle()`. Production training receives the provider-created
-handle on `ModelBundle`; external callers do not need to know the internal
-`model.irm` path.
+invoke an optional detach callback. Production training receives the
+provider-created handle on `ModelBundle`; external callers do not need to know the
+internal `model.irm` path.
 
 `FeedForwardIRM` implements this contract. It receives explicit hidden-size and
 target-layer values and contains no configuration, environment, device-selection,
@@ -115,9 +96,9 @@ hidden_size
   -> Linear(hidden_size * 3, hidden_size * number_of_target_layers)
 ```
 
-The legacy injected Llama still runs the IRM on hidden states after layer 0
-self-attention has been added to its residual. `compute()` stores, rather than
-returns, its reshaped output:
+The Llama provider runs the IRM on hidden states after the configured source
+layer's self-attention has been added to its residual. `compute()` stores, rather
+than returns, its reshaped output:
 
 ```python
 raw_output = irm_network(source_hidden_states)
@@ -144,9 +125,8 @@ layer 0 attention output + residual
   -> continue into that target layer's post-attention norm and MLP
 ```
 
-Layer 0 can both produce the IRM output and receive its own selected delta. The source
-layer remains fixed at layer 0 in the legacy implementation and is selected by
-`IRMSpec.source_layer` in the provider path.
+The source layer can both produce the IRM output and receive its own selected delta.
+It is selected by `IRMSpec.source_layer`.
 
 ## Llama Hook Attachment
 
@@ -186,8 +166,5 @@ unmodified hidden states; `enable()` restores delta addition.
 `FeedForwardIRM.diagnostics()` returns its latest delta tensor without converting,
 writing, or visualizing it. Its cached deltas are cleared at the start of every
 provider-path model forward so a failed or out-of-order hook cannot reuse values from
-a previous request. For the inactive legacy path, `LegacyTensorReporter`
-receives those diagnostics and preserves the existing per-token CSV and prompt
-heatmap workflow when `do_logging` is true. The reporter writes below
-`{default_root_dir}/results/{experiment_name}/`; the neural module itself has no
+a previous request. Diagnostics remain in memory; the injection module has no
 filesystem or plotting dependency.
