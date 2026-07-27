@@ -2,7 +2,7 @@
 
 ## Plans
 
-1. Architecture Refactoring [IN PROGRESS]
+1. Architecture Refactoring [DONE]
    - Task 0: Document the current implementation [DONE]
    - Task 1: Define the factory input configuration [DONE]
    - Task 2: Isolate Llama model values in a profile resolver [DONE]
@@ -15,7 +15,7 @@
    - Task 9: Migrate training to ModelFactory [DONE]
    - Task 10: Use ModelFactory tokenizer for data preparation [DONE]
    - Task 11: Remove inactive legacy model implementations [DONE]
-   - Task 12: Explain model providers and migration workflow [TODO]
+   - Task 12: Explain model providers and migration workflow [DONE]
 
 ## Actual In-Progress Task
 

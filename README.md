@@ -1,7 +1,7 @@
 # Injectable Alignment Model
 
 The Injectable Realignment Model (IRM) is a trainable feed-forward network that
-modifies selected hidden states during a language model forward pass. The base
+modifies selected hidden states during a language-model forward pass. The base
 language-model parameters remain frozen during IRM training.
 
 The active runtime supports Llama 2 through provider-owned model profiles.
@@ -9,7 +9,11 @@ The active runtime supports Llama 2 through provider-owned model profiles.
 IRM-enabled model bundle. IRM attachment uses provider-owned forward hooks; the
 repository does not maintain a copied Llama implementation.
 
-## Environment
+## Quick Start
+
+Run all commands from the repository root.
+
+### 1. Install Dependencies
 
 The project targets Python 3.10:
 
@@ -19,43 +23,202 @@ mamba activate irm
 pip install -r requirements.txt
 ```
 
-Llama model access is supplied through the `HF_TOKEN` environment variable or an
-existing Hugging Face login. Never store the token in a configuration file.
+### 2. Authenticate with Hugging Face
 
-## Configuration
+Request access to the selected gated Llama model, then either authenticate with
+the Hugging Face CLI or set `HF_TOKEN` in the shell that runs the project. The
+provider also uses an existing saved Hugging Face login when `HF_TOKEN` is absent.
+Do not put credentials in Python files, YAML, documentation, or Git.
 
-Use the validated nested configuration format. Start from:
+### 3. Create an Experiment Configuration
 
-- `configs/experiment.example.yaml` for setup and inference;
-- `configs/training.example.yaml` for data preparation and training; and
-- `configs/model_profiles/llama.yaml` for provider-owned model architecture
-  profiles.
+Save the following minimal training configuration as `configs/example.yaml`.
+Paths are interpreted from the directory in which the command runs, so these
+values assume the repository root:
 
-Set `model.weights_path` to the base checkpoint destination, set
-`irm.checkpoint_path` when loading a trained IRM, and update the data and output
-paths for your environment.
+```yaml
+model:
+  provider: llama
+  profile: llama2_7b_chat
+  weights_path: default_checkpoints/Llama-2-7b-chat-hf.ckpt
 
-## Workflow
+irm:
+  source_layer: 0
+  target_layers:
+    - 1
 
-Run supported commands from the repository root:
+data:
+  directory: datasets/anger_QA_7b_60k
+  name: anger_60k
 
-```bash
-python3 src/setup.py configs/experiment.example.yaml
-python3 src/tokenize_data.py configs/training.example.yaml
-python3 src/injected_train.py configs/training.example.yaml
-python3 src/injected_inference.py configs/experiment.example.yaml --variant base
+training: {}
+
+inference:
+  prompts:
+    - "How many apples can fit in a basket?"
+
+output:
+  root_directory: runs/example
+  experiment_name: example
 ```
 
-Use `python3 src/injected_inference.py --help` to see the `base`, `irm`, and
-`compare` variants and prompt overrides. Data preparation is explicit and
-idempotent; pass `--force` to rebuild all prepared splits.
+The checked-in `configs/training.example.yaml` shows every common training
+setting. `configs/experiment.example.yaml` is a smaller setup and base-inference
+example.
 
-See `docs/` for the implemented architecture, configuration, data, training,
-inference, and checkpoint behavior.
+Download the selected Hugging Face model and save its base state dictionary at
+`model.weights_path`:
+
+```bash
+python src/setup.py configs/example.yaml
+```
+
+### 4. Prepare Data
+
+Preparation uses the tokenizer selected by `ModelFactory` and creates the train,
+validation, and test pickle files expected by training:
+
+```bash
+python src/tokenize_data.py configs/example.yaml
+```
+
+Preparation reuses a complete set of prepared files. Pass `--force` to rebuild
+all three splits.
+
+### 5. Train the IRM
+
+```bash
+python src/injected_train.py configs/example.yaml
+```
+
+Training initializes the IRM bundle from `model.weights_path`, freezes the base
+language model, and writes Lightning checkpoints under
+`runs/example/checkpoints/`. After training, add the chosen checkpoint to the
+`irm` section before IRM or comparison inference:
+
+```yaml
+irm:
+  source_layer: 0
+  target_layers:
+    - 1
+  checkpoint_path: runs/example/checkpoints/model-<epoch>-<val_loss>.ckpt
+```
+
+### 6. Run Inference
+
+The same entrypoint supports base, IRM, and side-by-side comparison inference:
+
+```bash
+python src/injected_inference.py \
+  configs/example.yaml \
+  --variant base
+python src/injected_inference.py \
+  configs/example.yaml \
+  --variant irm
+python src/injected_inference.py \
+  configs/example.yaml \
+  --variant compare
+```
+
+Repeat `--prompt "..."` to override `inference.prompts`. Base mode loads
+`model.weights_path` when configured. IRM and compare modes require
+`irm.checkpoint_path`.
+
+## Configuration Ownership
+
+Configuration is intentionally divided by responsibility:
+
+- Experiment configuration selects the provider and profile and owns IRM
+  experiment choices plus data, training, inference, runtime, and output choices.
+- A provider profile owns model and tokenizer identifiers, architecture facts, and
+  provider-specific construction defaults. Llama profiles live in
+  `configs/model_profiles/llama.yaml`.
+- The environment owns credentials and secrets. The Llama provider reads only the
+  optional `HF_TOKEN` variable and the saved Hugging Face login.
+
+`ModelFactory` receives the experiment's `ModelSpec` and, for an IRM bundle, its
+separate `IRMSpec`. Dataset, training, inference, runtime, and output settings do
+not cross the model-construction boundary.
+
+## Base and IRM Bundles
+
+A base bundle contains the provider-created model, tokenizer, and resolved
+profile. It has no IRM module or hooks and supports inference and evaluation only.
+
+An IRM bundle uses the same model profile and adds a provider-attached IRM plus
+its public `InjectionHandle`. It supports inference and IRM-only training; the
+base language-model parameters remain frozen.
+
+## Adding a Model Provider
+
+A provider owns every model-family-specific detail: profile resolution, tokenizer
+and model construction, layer validation, IRM placement, and hook installation.
+Keep model-specific layer paths inside the provider or its dedicated controller.
+A new provider implements the existing interface in its own file:
+
+```python
+class NewModelProvider(ModelProvider):
+    def resolve_profile(self, profile_name):
+        # Return model/tokenizer identifiers and architecture facts.
+        ...
+
+    def create_tokenizer(self, profile):
+        ...
+
+    def create_base_model(self, profile):
+        ...
+
+    def attach_irm(self, model, profile, irm_spec):
+        # Keep all model-specific layer paths here.
+        ...
+```
+
+Add a provider-owned profile resolver and profile configuration, then register
+the provider in the shared composition root,
+`src/model_factory/create_model_factory.py`:
+
+```python
+def create_model_factory():
+    registry = ModelRegistry()
+    registry.register(
+        "llama",
+        LlamaProvider(...),
+    )
+    registry.register(
+        "new_model",
+        NewModelProvider(...),
+    )
+    return ModelFactory(registry)
+```
+
+Adding a provider must not require changes to:
+
+```text
+InferenceRunner
+CausalLMTrainingTask
+DatasetPreparer
+DataModule
+ExperimentConfig
+CheckpointIO
+```
+
+If one of those components needs a model-family-specific layer path or
+construction rule, that responsibility belongs behind the provider boundary
+instead.
+
+## Checkpoints
+
+Setup and `CheckpointIO.save` write a dictionary containing the full model state
+under `state_dict`. Lightning training checkpoints also retain the full injected
+model state, along with Lightning and optimizer metadata. Although only IRM
+parameters are trainable, current checkpoint files are not IRM-only artifacts.
+
+IRM-only storage, checkpoint versioning, and conversion are deferred future work.
+See `docs/checkpoints.md` for loading rules and compatibility details.
 
 ## Repository Areas
 
-- `configs/` contains experiment examples and model provider profiles.
+- `configs/` contains experiment examples and model-provider profiles.
 - `datasets/` contains raw datasets and prepared data generated by the tokenization
   command.
 - `runs/` is the output location for logs, predictions, and training checkpoints.
@@ -63,4 +226,6 @@ inference, and checkpoint behavior.
 - `src/injection/` defines the model-independent IRM contract.
 - `src/training/`, `src/inference/`, and `src/data_preparation/` implement the
   supported workflows.
+- `docs/` documents configuration, architecture, data, training, inference, and
+  checkpoint behavior.
 - `synthetic_data_generator/` is an independent dataset-generation workflow.
