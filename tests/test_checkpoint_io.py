@@ -80,6 +80,19 @@ class CheckpointIOTest(unittest.TestCase):
                 ModelVariant.IRM,
             )
 
+    def test_training_can_initialize_irm_from_base_checkpoint(self):
+        validate_checkpoint_for_variant(
+            {"model.weight": "value"},
+            ModelVariant.IRM,
+            allow_base_checkpoint_for_irm=True,
+        )
+        validate_loaded_checkpoint_keys(
+            ModelVariant.IRM,
+            ["model.irm.network.0.weight"],
+            [],
+            allow_base_checkpoint_for_irm=True,
+        )
+
     def test_base_checkpoint_rejects_irm_state(self):
         with self.assertRaisesRegex(
             ValueError,

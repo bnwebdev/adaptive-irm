@@ -1,13 +1,15 @@
 # Model Architecture
 
-## Base and Injected Implementations
+## Legacy Copied Implementations
 
 `src/llama_models/llama_model.py` and
 `src/llama_models/llama_for_causal.py` are local copies of the Hugging Face Llama
 decoder and causal language-model implementation. The base causal model subclasses
 `LlamaPreTrainedModel` and contains the copied `LlamaModel` plus an `lm_head`.
 
-The injected branch consists of:
+These copied implementations remain in the repository for compatibility but are no
+longer constructed by production setup, training, or inference. The legacy injected
+branch consists of:
 
 - `InjectedLlamaModel` in `src/llama_models/injected_llama_model.py`, which creates
   one shared `FeedForwardIRM` and passes that same module to every decoder layer;
@@ -17,13 +19,16 @@ The injected branch consists of:
   combines Hugging Face `LlamaPreTrainedModel` behavior with PyTorch Lightning
   training hooks in the same class.
 
-The injected causal model builds `transformers.LlamaConfig` from the unrestricted
+The legacy injected causal model builds `transformers.LlamaConfig` from the unrestricted
 experiment configuration's `model_config`, creates `InjectedLlamaModel`, and creates
 an untied linear `lm_head`. Its forward method computes ordinary shifted-token
 cross-entropy. When `regularize_loss` is true, it adds
 `(1e-4 / number_of_target_layers) * sum(abs(irm.weights))`.
+Factory-backed training uses the Hugging Face causal-model loss through
+`CausalLMTrainingTask`; the legacy `regularize_loss` addition is not active on that
+path.
 
-## Additive Llama Profile Resolution
+## Llama Profile Resolution
 
 `src/model_profiles/` now isolates provider-owned Llama identity and architecture
 facts from experiment choices. `LlamaProfileResolver` reads
@@ -40,13 +45,13 @@ profiles retain the corresponding values from `get_HF_config()`, including the
 existing 128-token maximum sequence length.
 
 An unknown name raises `UnknownModelProfileError` and lists the available profile
-names. `get_HF_config()`, the legacy `model_config`, and all current
-model-construction entrypoints remain unchanged.
+names. `get_HF_config()` and legacy `model_config` remain only for inactive or
+standalone legacy utilities.
 
-## Additive Provider and Factory Boundary
+## Provider and Factory Boundary
 
-`src/model_factory/` now provides the model-independent construction boundary for
-later runtime migration. `ModelFactory` accepts only a `ModelSpec`, a
+`src/model_factory/` provides the production model-independent construction
+boundary. `ModelFactory` accepts only a `ModelSpec`, a
 `ModelVariant`, and an optional `IRMSpec`; training, data, inference, runtime, and
 output configuration do not enter this boundary.
 
@@ -54,8 +59,8 @@ The factory resolves the selected provider through `ModelRegistry`. Registration
 rejects duplicate names with `DuplicateProviderError`, while lookup rejects unknown
 names with `UnknownProviderError` and reports the sorted available names. The shared
 `create_model_factory()` composition function registers the Llama provider
-against the checked-in Llama profile resolver. Future entrypoints can therefore use
-the same composition root rather than constructing providers directly.
+against the checked-in Llama profile resolver. Every production model entrypoint
+uses this composition root rather than constructing providers directly.
 
 `LlamaProvider` owns the Llama-specific Hugging Face construction:
 
@@ -77,11 +82,13 @@ and `ModelVariant.BASE`. IRM bundle creation requires a non-null `IRMSpec`, crea
 the same Hugging Face base model, delegates attachment to the selected provider, and
 returns `ModelVariant.IRM` with a non-null `InjectionHandle`.
 
-Setup and all production inference modes now use this boundary. Setup saves the
-factory model's state dictionary. Base and IRM inference consume the model and
+Setup, training, and all production inference modes use this boundary. Setup saves
+the factory model's state dictionary. Base and IRM inference consume the model and
 tokenizer from their respective bundles, and comparison passes both bundles through
-the model-independent `InferenceRunner`. Training and data preparation still use
-their legacy direct construction paths.
+the model-independent `InferenceRunner`. Training wraps an IRM bundle in
+`CausalLMTrainingTask`. Task 9's temporary missing-data compatibility path also uses
+the tokenizer from that bundle; standalone explicit data preparation remains legacy
+until Task 10.
 
 ## Model-Independent Injection Contract
 
@@ -90,8 +97,9 @@ their legacy direct construction paths.
 diagnostics. `InjectionHandle` is the supported external API: it exposes only the
 injection parameters, enables or disables application, returns diagnostics, and can
 invoke an optional detach callback. The legacy causal model exposes its handle
-through `get_injection_handle()`; external callers no longer need to know the
-internal `model.irm` path.
+through `get_injection_handle()`. Production training receives the provider-created
+handle on `ModelBundle`; external callers do not need to know the internal
+`model.irm` path.
 
 `FeedForwardIRM` implements this contract. It receives explicit hidden-size and
 target-layer values and contains no configuration, environment, device-selection,
@@ -179,7 +187,7 @@ unmodified hidden states; `enable()` restores delta addition.
 `FeedForwardIRM.diagnostics()` returns its latest delta tensor without converting,
 writing, or visualizing it. Its cached deltas are cleared at the start of every
 provider-path model forward so a failed or out-of-order hook cannot reuse values from
-a previous request. For the active legacy path, `LegacyTensorReporter`
+a previous request. For the inactive legacy path, `LegacyTensorReporter`
 receives those diagnostics and preserves the existing per-token CSV and prompt
 heatmap workflow when `do_logging` is true. The reporter writes below
 `{default_root_dir}/results/{experiment_name}/`; the neural module itself has no

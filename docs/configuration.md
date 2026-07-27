@@ -2,8 +2,8 @@
 
 ## Loading and Creation
 
-`src/injected_train.py` and `src/tokenize_data.py` read YAML with `yaml.safe_load`
-and immediately expose every top-level key as an attribute:
+`src/tokenize_data.py` and legacy configuration utilities read flat YAML with
+`yaml.safe_load` and immediately expose every top-level key as an attribute:
 
 ```python
 configuration_dictionary = yaml.safe_load(configuration_file)
@@ -20,9 +20,14 @@ The checked-in example is
 `src/utils/create_config.py:create_config_dict` and serialize the resulting flat
 dictionary with `write_config_file`.
 
-## Checked-In Top-Level Fields
+## Legacy Checked-In Top-Level Fields
 
-| Group | Field | Current consumer |
+The checked-in flat YAML and its creation scripts remain for the standalone legacy
+data-preparation path and inactive legacy model code. Production setup, training,
+and inference do not consume this shape. The table records the remaining or
+historical legacy consumer so the old workflow can be traced.
+
+| Group | Field | Legacy consumer |
 | --- | --- | --- |
 | Tokenizer | `tokenizer_type` | Training, tokenization, and `DataModule` choose `hf` or `sp`. |
 | Tokenizer | `tokenizer_path` | Data tokenization and the SentencePiece runtime path. Legacy Hugging Face training instead loads `model_name`. |
@@ -84,13 +89,13 @@ null. Any unrecognized model name raises `ValueError("Invalid model name specifi
   named `datasets/`, and it points at a machine-specific absolute path.
 - Configuration construction creates parent directories as a side effect.
 - Training and inference share keys that one of them does not need.
-- Training and data preparation still use the flat `Struct` path.
+- Standalone legacy data preparation still uses the flat `Struct` path.
 
 ## Additive Validated Configuration
 
-`src/configuration/` provides an immutable configuration path for the model-factory
-migration. Setup and every standalone inference mode use it.
-`src/injected_train.py` and `src/tokenize_data.py` continue to use `Struct`.
+`src/configuration/` provides the immutable production configuration path. Setup,
+training, and every standalone inference mode use it. Only the standalone legacy
+`src/tokenize_data.py` path continues to use `Struct`.
 
 The public loader is:
 
@@ -109,9 +114,12 @@ configuration = load_experiment_config(
 `ExperimentConfig` dataclasses. YAML lists for IRM target layers and inference
 prompts become tuples so collection contents are immutable as well.
 
-Only `model` and `output` are required sections. `runtime` receives defaults when
-omitted; `irm`, `data`, `training`, and `inference` are optional. The minimal example
-is `configs/experiment.example.yaml`.
+Only `model` and `output` are required while loading. `runtime` receives defaults
+when omitted; `irm`, `data`, `training`, and `inference` are optional because the
+schema serves multiple entrypoints. Training then requires `irm`, `data`, and
+`training` and names any missing section before construction. The minimal example
+is `configs/experiment.example.yaml`; a complete training example is
+`configs/training.example.yaml`.
 
 The model-factory input is deliberately limited to:
 
@@ -131,8 +139,10 @@ and credentials remain outside provider profiles.
 
 `ModelFactory` consumes `ModelSpec` and resolves the selected provider profile. It
 does not receive the experiment's data, training, inference, runtime, or output
-sections. `src/setup.py` and every inference mode pass `configuration.model` to the
-factory. Inference generation settings and configured prompts come from
+sections. Setup, training, and every inference mode pass `configuration.model` to
+the factory. Training separately passes `IRMSpec` for IRM attachment and sends the
+remaining typed sections only to their corresponding runner components. Inference
+generation settings and configured prompts come from
 `InferenceSpec`; repeated command-line `--prompt` values override its prompt tuple.
 IRM inference also passes `IRMSpec` to bundle construction and requires
 `irm.checkpoint_path`. A setup checkpoint operation requires `model.weights_path`;

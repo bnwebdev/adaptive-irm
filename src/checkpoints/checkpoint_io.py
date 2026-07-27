@@ -16,6 +16,7 @@ class CheckpointIO:
         self,
         model_bundle: ModelBundle,
         checkpoint_path: Path,
+        allow_base_checkpoint_for_irm: bool = False,
     ) -> None:
         checkpoint = torch.load(
             checkpoint_path,
@@ -29,6 +30,7 @@ class CheckpointIO:
         validate_checkpoint_for_variant(
             state_dictionary,
             model_bundle.variant,
+            allow_base_checkpoint_for_irm,
         )
 
         missing_keys, unexpected_keys = (
@@ -42,6 +44,7 @@ class CheckpointIO:
             model_bundle.variant,
             missing_keys,
             unexpected_keys,
+            allow_base_checkpoint_for_irm,
         )
 
     def save(

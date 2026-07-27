@@ -12,7 +12,7 @@
    - Task 6: Implement Llama provider IRM attachment [DONE]
    - Task 7: Unify base and IRM inference [DONE]
    - Task 8: Add model-independent IRM training task [DONE]
-   - Task 9: Migrate training to ModelFactory [TODO]
+   - Task 9: Migrate training to ModelFactory [DONE]
    - Task 10: Use ModelFactory tokenizer for data preparation [TODO]
    - Task 11: Remove inactive legacy model implementations [TODO]
    - Task 12: Explain model providers and migration workflow [TODO]

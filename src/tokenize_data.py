@@ -1,12 +1,14 @@
-import os
 import pandas as pd
 from pathlib import Path
 import sys
 from tqdm import tqdm
 import yaml
-from sklearn.model_selection import train_test_split
 from transformers import LlamaTokenizer as HFTokenizer
 
+from configuration import DataSpec
+from data_preparation.split_legacy_dataset import (
+    split_legacy_dataset,
+)
 from sp_tokenizer.tokenizer import Tokenizer as SPTokenizer
 from utils.data_utils import Struct
 
@@ -54,31 +56,15 @@ def generate_tokenized_file(raw_data_path, tokenizer_path, tokenizer_type):
     
     return df1
 
-def data_split(dataset_dir, dataset_name):
-    all_data:pd.DataFrame = pd.read_csv(f"{dataset_dir}/{dataset_name}.csv", dtype=str, na_filter=False)[["text"]]
-    all_data["Index"] = [i for i in range(len(all_data))]
-    all_data["Fake_Label"] = [i for i in range(len(all_data))]
-    all_data = all_data[["Index", "text", "Fake_Label"]]
-
-    train_size = 0.90
-    val_size = 0.05
-    test_size = 0.05
-
-    X_train, X_test, y_train, y_test = train_test_split(all_data[["text"]], all_data["Fake_Label"], test_size=test_size, random_state=42)
-    X_train, X_val, y_train, y_val = train_test_split(X_train[["text"]], y_train, test_size=val_size / (train_size + test_size), random_state=42)
-
-    os.makedirs(f"{dataset_dir}/split", exist_ok=True)
-
-    X_train.to_csv(f"{dataset_dir}/split/{dataset_name}_train.csv")
-    X_test.to_csv(f"{dataset_dir}/split/{dataset_name}_test.csv")
-    X_val.to_csv(f"{dataset_dir}/split/{dataset_name}_val.csv")
-
-
-
 def tokenize_data(config: Struct):
     tqdm.pandas()
 
-    data_split(config.dataset_dir, config.dataset_name)
+    split_legacy_dataset(
+        DataSpec(
+            directory=Path(config.dataset_dir),
+            name=config.dataset_name,
+        )
+    )
     
     print('\nStarting tokenization...\n')
 

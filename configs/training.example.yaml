@@ -1,0 +1,37 @@
+model:
+  provider: llama
+  profile: llama2_7b_chat
+  weights_path: ../default_checkpoints/Llama-2-7b-chat-hf.ckpt
+
+irm:
+  source_layer: 0
+  target_layers:
+    - 1
+  size_modifier: 3
+  regularize_loss: false
+
+data:
+  directory: ../datasets/anger_QA_7b_60k
+  name: anger_60k
+  batch_size: 8
+  num_workers: 1
+
+training:
+  epochs: 15
+  learning_rate: 0.0001
+  learning_rate_gamma: 0.85
+  gradient_accumulation_steps: 1
+  early_stopping_patience: 6
+  save_top_k: 3
+  validation_check_interval: 0.25
+  log_every_n_steps: 200
+  save_predictions: true
+
+runtime:
+  accelerator: auto
+  devices: 1
+  seed: 42
+
+output:
+  root_directory: ../runs/example
+  experiment_name: example
