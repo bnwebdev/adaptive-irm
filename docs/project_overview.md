@@ -45,6 +45,10 @@ the additive configuration, profiles, factory, and migrated base runtime paths.
   causal language model.
 - `src/injection/` contains the model-independent injection contract,
   `FeedForwardIRM`, its public handle, and the legacy tensor-reporting adapter.
+- `src/inference/` contains model-independent generation and comparison results and
+  the shared bundle-based inference runner.
+- `src/checkpoints/` contains model-independent full-state checkpoint loading,
+  saving, and variant validation.
 - `src/sp_tokenizer/` contains the optional SentencePiece tokenizer wrapper and
   tokenizer maintenance/training scripts.
 - `src/utils/` contains the unrestricted configuration `Struct`, flat YAML creation
@@ -73,14 +77,14 @@ src/injected_train.py
   -> train through PyTorch Lightning
 
 src/injected_inference.py
-  -> load YAML into Struct without validation
-  -> construct the hardcoded model branch (currently irm_load)
-  -> load a complete checkpoint with strict=True
-  -> generate from seven hardcoded prompts
-  -> request IRM tensor-log visualization
+  -> load validated model, IRM, inference, and path configuration
+  -> select base, IRM, or compare mode from --variant
+  -> create every model/tokenizer bundle through ModelFactory
+  -> validate and load configured full-state checkpoints through CheckpointIO
+  -> generate configured or explicit CLI prompts through InferenceRunner
+  -> print results with base and IRM labels
 ```
 
 A provider registry and model factory exist under `src/model_factory/`. Setup and
-the inactive `hf_load` and `static_load` base-inference branches use them. The active
-IRM inference branch, training, and data preparation retain their legacy construction
-until later tasks migrate those workflows.
+all inference modes use them. Training and data preparation retain their legacy
+construction until later tasks migrate those workflows.

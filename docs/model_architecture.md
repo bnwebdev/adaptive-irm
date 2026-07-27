@@ -77,11 +77,11 @@ and `ModelVariant.BASE`. IRM bundle creation requires a non-null `IRMSpec`, crea
 the same Hugging Face base model, delegates attachment to the selected provider, and
 returns `ModelVariant.IRM` with a non-null `InjectionHandle`.
 
-Setup and the two base inference branches now use this boundary. Setup saves the
-factory model's state dictionary, while base inference consumes both the model and
-tokenizer from a base bundle. The factory IRM path is directly callable and tested,
-but production IRM inference, training, and data preparation still use their legacy
-direct construction paths.
+Setup and all production inference modes now use this boundary. Setup saves the
+factory model's state dictionary. Base and IRM inference consume the model and
+tokenizer from their respective bundles, and comparison passes both bundles through
+the model-independent `InferenceRunner`. Training and data preparation still use
+their legacy direct construction paths.
 
 ## Model-Independent Injection Contract
 

@@ -72,7 +72,7 @@ dictionaries use the clearer `network` name.
 
 ## Factory IRM State
 
-The directly callable factory IRM path attaches one `FeedForwardIRM` to the ordinary
+The factory IRM path attaches one `FeedForwardIRM` to the ordinary
 Hugging Face Llama model at `model.model.irm`. This placement preserves canonical
 state-dictionary keys beginning with:
 
@@ -85,25 +85,31 @@ registering it beneath each decoder layer. A newly created factory IRM state
 dictionary therefore has no `model.layers.<layer>.irm.*` aliases. Base bundles have
 neither IRM keys nor injection hooks.
 
-Task 6 does not change production checkpoint loading or saving. Factory-created IRM
-bundles expose the correct state through `model.state_dict()` for validation and for
-the later model-independent checkpoint workflow.
+Production IRM inference now uses this factory-created bundle. Training still uses
+the legacy injected model until its later migration task.
 
-## Loading During Inference
+## Model-Independent Checkpoint I/O
 
-The migrated `static_load` base branch first creates a base bundle and then reads
-`model.weights_path`. It accepts the retained `{"state_dict": ...}` wrapper and a
-plain state dictionary. Loading uses `strict=False` only to collect diagnostics;
-any missing or unexpected key causes a `ValueError`, so base-model weights cannot be
-silently omitted.
+`CheckpointIO` loads and saves `ModelBundle` state without knowing its provider.
+Saving retains the existing wrapper and creates the destination parent directory:
 
-The legacy `irm_load` and `irm_deactivated` branches continue to read
-`checkpoint["state_dict"]` with default strict loading. Their checkpoint
-architecture, IRM target list, and flat model configuration must match the
-constructed injected model. `irm_deactivated` changes runtime addition only after
-loading; it does not remove IRM state.
+```python
+torch.save(
+    {"state_dict": model_bundle.model.state_dict()},
+    checkpoint_path,
+)
+```
 
-There is no checkpoint conversion abstraction, IRM-only save/load path, or explicit
-resume-training argument in the active entrypoint. Checkpoint modernization and a
-future `CheckpointIO` boundary are deferred by the architecture-refactoring plan and
-are not current behavior.
+Loading accepts either that wrapper or a plain state dictionary and always maps
+storage to CPU. It uses `strict=False` to collect diagnostics, then raises when the
+resolved model has missing or invalid unexpected keys. IRM loading permits only the
+legacy extra aliases under `model.layers.<layer>.irm.*`; provider-backed inference
+uses the canonical `model.irm.*` registration.
+
+Variant validation prevents a base bundle from loading canonical IRM state. An IRM
+bundle requires at least one key beginning with `model.irm.` before model loading,
+so a base-only checkpoint cannot silently run as an untrained IRM model.
+
+During inference, base mode loads `model.weights_path` when supplied. IRM and compare
+modes require and load `irm.checkpoint_path`. The current files remain full model
+state dictionaries; there is no IRM-only checkpoint format or checkpoint conversion.

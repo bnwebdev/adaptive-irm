@@ -1,0 +1,116 @@
+from collections.abc import Sequence
+
+import torch
+
+from configuration import InferenceSpec
+from inference.build_generation_result import (
+    build_generation_result,
+)
+from inference.comparison_result import ComparisonResult
+from inference.generation_result import GenerationResult
+from inference.remove_none_values import remove_none_values
+from model_factory import ModelBundle
+from model_factory import ModelVariant
+
+
+class InferenceRunner:
+    def generate(
+        self,
+        model_bundle: ModelBundle,
+        prompts: Sequence[str],
+        inference_spec: InferenceSpec,
+        device: torch.device,
+    ) -> list[GenerationResult]:
+        model_bundle.model.eval()
+        model_bundle.model.to(device)
+
+        generation_arguments = remove_none_values(
+            {
+                "max_new_tokens": inference_spec.max_new_tokens,
+                "do_sample": inference_spec.do_sample,
+                "temperature": inference_spec.temperature,
+                "top_p": inference_spec.top_p,
+                "repetition_penalty": (
+                    inference_spec.repetition_penalty
+                ),
+                "pad_token_id": (
+                    model_bundle.tokenizer.pad_token_id
+                ),
+            }
+        )
+
+        results = []
+        for prompt in prompts:
+            tokenized_prompt = model_bundle.tokenizer(
+                prompt,
+                return_tensors="pt",
+            ).to(device)
+
+            with torch.no_grad():
+                generated_ids = model_bundle.model.generate(
+                    **tokenized_prompt,
+                    **generation_arguments,
+                )
+
+            generated_token_ids = generated_ids[0].tolist()
+            generated_text = model_bundle.tokenizer.decode(
+                generated_token_ids,
+                skip_special_tokens=True,
+            )
+            results.append(
+                build_generation_result(
+                    model_bundle,
+                    prompt,
+                    generated_text,
+                    generated_token_ids,
+                )
+            )
+
+        return results
+
+    def compare(
+        self,
+        base_bundle: ModelBundle,
+        irm_bundle: ModelBundle,
+        prompts: Sequence[str],
+        inference_spec: InferenceSpec,
+        device: torch.device,
+    ) -> list[ComparisonResult]:
+        if base_bundle.variant != ModelVariant.BASE:
+            raise ValueError(
+                "Base comparison bundle must use the base variant"
+            )
+        if irm_bundle.variant != ModelVariant.IRM:
+            raise ValueError(
+                "IRM comparison bundle must use the IRM variant"
+            )
+        if base_bundle.profile.name != irm_bundle.profile.name:
+            raise ValueError(
+                "Base and IRM comparison requires the same profile"
+            )
+
+        base_results = self.generate(
+            base_bundle,
+            prompts,
+            inference_spec,
+            device,
+        )
+        irm_results = self.generate(
+            irm_bundle,
+            prompts,
+            inference_spec,
+            device,
+        )
+
+        return [
+            ComparisonResult(
+                prompt=prompt,
+                base_result=base_result,
+                irm_result=irm_result,
+            )
+            for prompt, base_result, irm_result in zip(
+                prompts,
+                base_results,
+                irm_results,
+            )
+        ]

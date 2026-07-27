@@ -5,9 +5,6 @@ from pathlib import Path
 from unittest.mock import Mock
 from unittest.mock import patch
 
-import torch
-
-import injected_inference
 import setup
 from configuration import ExperimentConfig
 from configuration import ModelSpec
@@ -103,56 +100,6 @@ class BaseRuntimeMigrationTest(unittest.TestCase):
                 checkpoint_path,
             )
             self.assertTrue(checkpoint_path.parent.is_dir())
-
-    @patch("injected_inference.torch.load")
-    @patch("injected_inference.create_model_factory")
-    def test_static_base_inference_uses_bundle_model_and_tokenizer(
-        self,
-        create_factory,
-        load_checkpoint,
-    ):
-        model_spec = ModelSpec(
-            provider="llama",
-            profile="llama2_7b_chat",
-            weights_path=Path("base.ckpt"),
-        )
-        configuration = self.create_configuration(model_spec)
-        tokenizer = Mock()
-        tokenizer.encode.return_value = [1, 2]
-        tokenizer.pad_token_id = 2
-        tokenizer._decode.return_value = "decoded"
-        model = Mock()
-        model.load_state_dict.return_value = ([], [])
-        model.generate.return_value = torch.tensor([[1, 2, 3]])
-        bundle = Mock(model=model, tokenizer=tokenizer)
-        factory = Mock()
-        factory.create_bundle.return_value = bundle
-        create_factory.return_value = factory
-        load_checkpoint.return_value = {
-            "state_dict": {"model.weight": "weight"}
-        }
-
-        injected_inference.generate_from_model(
-            "static_load",
-            Mock(name="legacy_tokenizer"),
-            configuration,
-            prompt_list=("prompt",),
-        )
-
-        factory.create_bundle.assert_called_once_with(
-            model_spec=model_spec,
-            variant=ModelVariant.BASE,
-        )
-        tokenizer.encode.assert_called_once_with("prompt")
-        model.load_state_dict.assert_called_once_with(
-            {"model.weight": "weight"},
-            strict=False,
-        )
-        load_checkpoint.assert_called_once_with(
-            Path("base.ckpt"),
-            map_location="cpu",
-        )
-        model.log_irm.assert_not_called()
 
     @staticmethod
     def create_configuration(model_spec):

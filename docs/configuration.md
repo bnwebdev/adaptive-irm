@@ -2,9 +2,8 @@
 
 ## Loading and Creation
 
-`src/injected_train.py`, `src/tokenize_data.py`, and the active legacy IRM branch in
-`src/injected_inference.py` read YAML with `yaml.safe_load` and immediately expose
-every top-level key as an attribute:
+`src/injected_train.py` and `src/tokenize_data.py` read YAML with `yaml.safe_load`
+and immediately expose every top-level key as an attribute:
 
 ```python
 configuration_dictionary = yaml.safe_load(configuration_file)
@@ -25,14 +24,14 @@ dictionary with `write_config_file`.
 
 | Group | Field | Current consumer |
 | --- | --- | --- |
-| Tokenizer | `tokenizer_type` | Training, inference, tokenization, and `DataModule` choose `hf` or `sp`. |
-| Tokenizer | `tokenizer_path` | Data tokenization and the SentencePiece runtime path. Hugging Face training/inference instead load `model_name`. |
+| Tokenizer | `tokenizer_type` | Training, tokenization, and `DataModule` choose `hf` or `sp`. |
+| Tokenizer | `tokenizer_path` | Data tokenization and the SentencePiece runtime path. Legacy Hugging Face training instead loads `model_name`. |
 | Tokenizer | `pad_id` | Placeholder overwritten after tokenizer construction; read by `IRM` only as part of the shared configuration surface. |
 | Tokenizer | `vocab_size` | Overwritten for SentencePiece; read by `IRM`; the injected model vocabulary comes from `model_config`. |
 | IRM | `IRM_layers` | `FeedForwardIRM.target_layers`; determines output width and decoder layers receiving deltas. |
 | IRM | `loss_function_index` | Written by the configuration creator but not read by active source. |
 | Paths | `default_root_dir` | Trainer/loggers/callbacks, validation/test text output, and tensor logger output. |
-| Paths | `checkpoint_path` | Base checkpoint during training and selected checkpoint during inference. |
+| Paths | `checkpoint_path` | Base checkpoint during legacy training. |
 | Data | `dataset_dir` | Raw, split, and tokenized dataset paths. |
 | Data | `dataset_name` | CSV and pickle filename stem. |
 | Runtime | `accelerator` | Lightning `Trainer`. |
@@ -53,11 +52,11 @@ dictionary with `write_config_file`.
 | Training | `save_top_k` | `ModelCheckpoint`. |
 | Training | `save_predictions_during_training` | Enables decoded validation prediction output. |
 | Training | `regularize_loss` | Adds scaled L1 magnitude of the current IRM output to language-model loss. |
-| Inference | `max_gen_len` | Used by the injected model's Lightning `test_step`; the active standalone inference loop instead hardcodes `max_length = 100`. |
+| Inference | `max_gen_len` | Used by the legacy injected model's Lightning `test_step`; standalone inference uses validated `inference.max_new_tokens`. |
 | Logging | `do_logging` | Constructs the legacy diagnostic reporter outside `FeedForwardIRM`. |
 | Logging | `experiment_name` | Tensor-logging output subdirectory. |
 | Hugging Face | `from_pretrained` | Used by legacy wrappers in `src/lightning/`; not used by active injected construction. |
-| Hugging Face | `model_name` | Hugging Face tokenizer loading and the `hf_load` intent; active `hf_load` hardcodes a different model string. |
+| Hugging Face | `model_name` | Legacy Hugging Face tokenizer and model loading during training. |
 | Hugging Face | `model_config` | Passed to `transformers.LlamaConfig`; also supplies IRM hidden size, sequence length, and number of layers, and `DataModule` maximum length. |
 
 ## `model_config`
@@ -85,15 +84,13 @@ null. Any unrecognized model name raises `ValueError("Invalid model name specifi
   named `datasets/`, and it points at a machine-specific absolute path.
 - Configuration construction creates parent directories as a side effect.
 - Training and inference share keys that one of them does not need.
-- Training, data preparation, and active IRM inference still use the flat `Struct`
-  path.
+- Training and data preparation still use the flat `Struct` path.
 
 ## Additive Validated Configuration
 
 `src/configuration/` provides an immutable configuration path for the model-factory
-migration. Setup and the migrated base-inference branches use it.
-`src/injected_train.py`, `src/tokenize_data.py`, and legacy IRM inference continue
-to use `Struct`.
+migration. Setup and every standalone inference mode use it.
+`src/injected_train.py` and `src/tokenize_data.py` continue to use `Struct`.
 
 The public loader is:
 
@@ -134,9 +131,12 @@ and credentials remain outside provider profiles.
 
 `ModelFactory` consumes `ModelSpec` and resolves the selected provider profile. It
 does not receive the experiment's data, training, inference, runtime, or output
-sections. `src/setup.py` and the `hf_load` and `static_load` inference branches now
-pass `configuration.model` to the factory. A base checkpoint operation requires
-`model.weights_path`; the checked-in example supplies it.
+sections. `src/setup.py` and every inference mode pass `configuration.model` to the
+factory. Inference generation settings and configured prompts come from
+`InferenceSpec`; repeated command-line `--prompt` values override its prompt tuple.
+IRM inference also passes `IRMSpec` to bundle construction and requires
+`irm.checkpoint_path`. A setup checkpoint operation requires `model.weights_path`;
+base inference loads it when supplied.
 
 `configuration.load_yaml_mapping` is the shared YAML reader used by both the
 experiment loader and model-profile resolver. It requires a mapping at the document

@@ -1,0 +1,2 @@
+IRM_STATE_KEY_PREFIX = "model.irm."
+LEGACY_LAYER_IRM_KEY_SEGMENT = ".irm."

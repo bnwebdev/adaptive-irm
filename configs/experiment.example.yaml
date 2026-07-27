@@ -3,6 +3,12 @@ model:
   profile: llama2_7b_chat
   weights_path: ../default_checkpoints/Llama-2-7b-chat-hf.ckpt
 
+inference:
+  max_new_tokens: 100
+  do_sample: true
+  prompts:
+    - "How many apples can fit in a basket?"
+
 output:
   root_directory: ../runs/example
   experiment_name: example
