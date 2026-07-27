@@ -8,10 +8,14 @@ Inference is started from `src/`:
 python3 injected_inference.py ../configs/<configuration>.yaml
 ```
 
-The module performs work at import level: it reads YAML into `Struct`, constructs an
-HF or SentencePiece tokenizer, selects a hardcoded model list, and generates from
-seven hardcoded prompts. Hugging Face tokenization uses `model_name`, sets EOS as
-the pad token, and stores the resulting pad ID in the shared configuration.
+The module selects a hardcoded model list and generates from seven hardcoded
+prompts. The active list remains `["irm_load"]`, so the executed IRM path still
+reads the flat YAML into `Struct`. Hugging Face tokenization on that legacy path
+uses `model_name`, sets EOS as the pad token, and stores the resulting pad ID in the
+shared configuration.
+
+Module import no longer starts inference. Runtime work is called through `main()`,
+which keeps base-only imports independent from the copied IRM implementation.
 
 The device is CUDA only when `CUDA_VISIBLE_DEVICES` is present; otherwise it is CPU.
 
@@ -19,24 +23,29 @@ The device is CUDA only when `CUDA_VISIBLE_DEVICES` is present; otherwise it is 
 
 `generate_from_model` implements four named branches:
 
-- `hf_load` calls the copied base
-  `llama_models.llama_for_causal.LlamaForCausalLM.from_pretrained` with the hardcoded
-  `meta-llama/Llama-2-7b-hf`, ignoring `config.model_name`.
-- `static_load` creates the copied base model from `HFConfig(**model_config)`, loads
-  `checkpoint_path`, and applies `checkpoint["state_dict"]` with strict loading.
+- `hf_load` loads a validated experiment configuration and asks the shared
+  `ModelFactory` for a `ModelVariant.BASE` bundle.
+- `static_load` creates the same base bundle, loads `model.weights_path`, and accepts
+  either the retained `{"state_dict": ...}` wrapper or a plain state dictionary.
+  Missing or unexpected keys are reported as an error after diagnostic non-strict
+  loading.
 - `irm_load` creates the injected causal model from the tokenizer and full
   configuration, then strictly loads `checkpoint["state_dict"]`.
 - `irm_deactivated` performs the same injected load and then calls
   `model.model.irm.deactivate()`, causing target layers to ignore IRM deltas.
 
-The active source sets `model_types = ["irm_load"]`; the other names are present only
-in a trailing comment and are not currently executed.
+Both base branches use the model and tokenizer from their bundle, including the slow
+tokenizer implementation and profile-owned identifiers. They do not call the
+IRM-only logging API. The active source still sets
+`model_types = ["irm_load"]`; the migrated base branches remain inactive until the
+later inference-unification task changes model selection.
 
 ## Prompt Processing and Generation
 
-For each prompt, SentencePiece calls `encode(prompt, bos=True, eos=False)`.
-Hugging Face calls `tokenizer.encode(prompt)`. Each result is wrapped as a
-single-row tensor.
+For each prompt, SentencePiece on the legacy IRM path calls
+`encode(prompt, bos=True, eos=False)`. Hugging Face, including factory-backed base
+inference, calls `tokenizer.encode(prompt)`. Each result is wrapped as a single-row
+tensor.
 
 Generation uses:
 
@@ -58,9 +67,6 @@ SentencePiece decodes the nested generated list, while Hugging Face uses the pri
 `tokenizer._decode` method on its first row. The script prints token counts and the
 decoded output; it does not write generated text to a result file.
 
-After every prompt, the code unconditionally calls `model.log_irm()`. This method
-exists on the injected model, but not on the base `hf_load` or `static_load` models.
-Therefore those base branches would reach an attribute error after generation unless
-the call path is changed. For the active injected branch, `do_logging: true` makes
-the logger turn captured IRM CSV values into heatmaps; with logging false, the call
-is a no-op.
+After every IRM prompt, the code calls `model.log_irm()`. Base branches skip this
+IRM-only method. For the active injected branch, `do_logging: true` makes the logger
+turn captured IRM CSV values into heatmaps; with logging false, the call is a no-op.

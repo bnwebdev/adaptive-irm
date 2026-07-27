@@ -110,7 +110,7 @@ def prepare_data(
             "Data preparation requires a data section"
         )
 
-    model_factory = create_default_model_factory()
+    model_factory = create_model_factory()
     tokenizer = model_factory.create_tokenizer(
         configuration.model
     )

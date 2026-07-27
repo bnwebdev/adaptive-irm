@@ -2,9 +2,9 @@
 
 ## Loading and Creation
 
-`src/injected_train.py`, `src/injected_inference.py`, and `src/tokenize_data.py`
-read YAML with `yaml.safe_load` and immediately expose every top-level key as an
-attribute:
+`src/injected_train.py`, `src/tokenize_data.py`, and the active legacy IRM branch in
+`src/injected_inference.py` read YAML with `yaml.safe_load` and immediately expose
+every top-level key as an attribute:
 
 ```python
 configuration_dictionary = yaml.safe_load(configuration_file)
@@ -85,14 +85,15 @@ null. Any unrecognized model name raises `ValueError("Invalid model name specifi
   named `datasets/`, and it points at a machine-specific absolute path.
 - Configuration construction creates parent directories as a side effect.
 - Training and inference share keys that one of them does not need.
-- Current entrypoints still use only the flat `Struct` path.
+- Training, data preparation, and active IRM inference still use the flat `Struct`
+  path.
 
 ## Additive Validated Configuration
 
-`src/configuration/` now provides an additive, immutable configuration path for the
-future model-factory migration. It does not replace or change the legacy loading
-described above. `src/injected_train.py`, `src/injected_inference.py`, and
-`src/tokenize_data.py` continue to use `Struct`.
+`src/configuration/` provides an immutable configuration path for the model-factory
+migration. Setup and the migrated base-inference branches use it.
+`src/injected_train.py`, `src/tokenize_data.py`, and legacy IRM inference continue
+to use `Struct`.
 
 The public loader is:
 
@@ -131,10 +132,11 @@ model identifier, tokenizer identifier, and provider-owned architecture override
 Dataset paths, IRM layer choices, training settings, runtime devices, output paths,
 and credentials remain outside provider profiles.
 
-The additive `ModelFactory` consumes `ModelSpec` and resolves the selected provider
-profile. It does not receive the experiment's data, training, inference, runtime, or
-output sections. Production entrypoints still use the legacy `Struct` path until
-their migration tasks are completed.
+`ModelFactory` consumes `ModelSpec` and resolves the selected provider profile. It
+does not receive the experiment's data, training, inference, runtime, or output
+sections. `src/setup.py` and the `hf_load` and `static_load` inference branches now
+pass `configuration.model` to the factory. A base checkpoint operation requires
+`model.weights_path`; the checked-in example supplies it.
 
 `configuration.load_yaml_mapping` is the shared YAML reader used by both the
 experiment loader and model-profile resolver. It requires a mapping at the document
@@ -145,3 +147,6 @@ when required sections are absent, model identity strings are empty, IRM layers 
 invalid, or numeric runtime/training constraints are invalid. Paths are converted to
 `pathlib.Path` without requiring them to exist, allowing configuration creation
 before artifacts are produced.
+
+No validated or legacy YAML field stores a Hugging Face credential. Factory-backed
+construction reads only the optional `HF_TOKEN` environment variable.

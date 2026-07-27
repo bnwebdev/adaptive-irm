@@ -47,7 +47,7 @@ def train(configuration_path: Path) -> None:
         workers=True,
     )
 
-    model_factory = create_default_model_factory()
+    model_factory = create_model_factory()
     model_bundle = model_factory.create_bundle(
         model_spec=configuration.model,
         variant=ModelVariant.IRM,

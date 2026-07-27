@@ -1,5 +1,5 @@
-from model_factory.create_default_model_factory import (
-    create_default_model_factory,
+from model_factory.create_model_factory import (
+    create_model_factory,
 )
 from model_factory.duplicate_provider_error import DuplicateProviderError
 from model_factory.llama_provider import LlamaProvider
@@ -19,5 +19,5 @@ __all__ = [
     "ModelRegistry",
     "ModelVariant",
     "UnknownProviderError",
-    "create_default_model_factory",
+    "create_model_factory",
 ]

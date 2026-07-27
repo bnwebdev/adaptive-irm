@@ -25,9 +25,10 @@ pip install -r requirements.txt
 
 The scripts use imports such as `from llama_models...` and relative paths such as
 `../configs`, so the documented workflow runs them with `src/` as the working
-directory. There is no `pyproject.toml`, package `setup.cfg`, test configuration, or
-build configuration. `src/setup.py` is a model-download script, not a Python package
-installer. No tracked automated tests exist.
+directory. There is no `pyproject.toml`, package `setup.cfg`, dedicated test
+configuration, or build configuration. `src/setup.py` is a model-download script,
+not a Python package installer. Tracked `unittest` coverage under `tests/` validates
+the additive configuration, profiles, factory, and migrated base runtime paths.
 
 ## Repository Areas
 
@@ -53,9 +54,9 @@ installer. No tracked automated tests exist.
 
 ```text
 src/setup.py
-  -> download/cache the Hugging Face Llama tokenizer
-  -> download the copied base LlamaForCausalLM weights
-  -> save {"state_dict": model.state_dict()} as a .ckpt file
+  -> load validated model profile and checkpoint path configuration
+  -> create a base model/tokenizer bundle through ModelFactory
+  -> save {"state_dict": bundle.model.state_dict()} as a .ckpt file
 
 src/create_training_config.py or src/create_inference_config.py
   -> call utils.create_config.create_config_dict()
@@ -77,7 +78,7 @@ src/injected_inference.py
   -> request IRM tensor-log visualization
 ```
 
-An additive provider registry and model factory now exist under
-`src/model_factory/`, but production entrypoints do not use them yet. The current
-runtime documented above therefore remains unchanged while later tasks migrate each
-workflow to the shared factory.
+A provider registry and model factory exist under `src/model_factory/`. Setup and
+the inactive `hf_load` and `static_load` base-inference branches use them. The active
+IRM inference branch, training, and data preparation retain their legacy construction
+until later tasks migrate those workflows.

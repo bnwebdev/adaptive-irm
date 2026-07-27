@@ -79,7 +79,7 @@ class NewModelProvider(ModelProvider):
 Show registration through the shared composition root:
 
 ```python
-def create_default_model_factory():
+def create_model_factory():
     registry = ModelRegistry()
     registry.register(
         "llama",

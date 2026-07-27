@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import Mock
 from unittest.mock import patch
 
-from model_factory import create_default_model_factory
+from model_factory import create_model_factory
 from model_factory import LlamaProvider
 from model_profiles import ResolvedModelProfile
 
@@ -33,7 +33,7 @@ class LlamaProviderTest(unittest.TestCase):
         self.profile_resolver.resolve.assert_called_once_with("test")
 
     def test_default_factory_registers_llama_provider(self):
-        factory = create_default_model_factory()
+        factory = create_model_factory()
 
         provider = factory.registry.get("llama")
 

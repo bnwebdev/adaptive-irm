@@ -53,7 +53,7 @@ output configuration do not enter this boundary.
 The factory resolves the selected provider through `ModelRegistry`. Registration
 rejects duplicate names with `DuplicateProviderError`, while lookup rejects unknown
 names with `UnknownProviderError` and reports the sorted available names. The shared
-`create_default_model_factory()` composition function registers the Llama provider
+`create_model_factory()` composition function registers the Llama provider
 against the checked-in Llama profile resolver. Future entrypoints can therefore use
 the same composition root rather than constructing providers directly.
 
@@ -74,8 +74,10 @@ and `ModelVariant.BASE`. IRM construction and `InjectionHandle` remain deliberat
 temporary boundaries: IRM bundle requests and Llama attachment raise clear
 `NotImplementedError` messages until the later IRM tasks implement them.
 
-This boundary is additive in Task 3. Production setup, training, inference, and data
-entrypoints still use their legacy direct construction paths.
+Setup and the two base inference branches now use this boundary. Setup saves the
+factory model's state dictionary, while base inference consumes both the model and
+tokenizer from a base bundle. IRM inference, training, and data preparation still use
+their legacy direct construction paths.
 
 ## IRM Network
 

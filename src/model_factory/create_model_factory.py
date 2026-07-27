@@ -6,7 +6,7 @@ from model_profiles import LlamaProfileResolver
 from model_profiles.model_profile_constants import LLAMA_PROVIDER
 
 
-def create_default_model_factory() -> ModelFactory:
+def create_model_factory() -> ModelFactory:
     registry = ModelRegistry()
     registry.register(
         LLAMA_PROVIDER,

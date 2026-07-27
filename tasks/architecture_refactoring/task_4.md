@@ -30,7 +30,7 @@ def main() -> None:
     configuration = load_experiment_config(
         arguments.configuration_path
     )
-    model_factory = create_default_model_factory()
+    model_factory = create_model_factory()
 
     base_bundle = model_factory.create_bundle(
         model_spec=configuration.model,

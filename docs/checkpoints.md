@@ -2,19 +2,31 @@
 
 ## Base Checkpoint
 
-`src/setup.py` downloads the tokenizer and copied base
-`llama_models.llama_for_causal.LlamaForCausalLM` from Hugging Face. It writes:
+`src/setup.py` accepts a validated experiment configuration path:
+
+```bash
+cd src
+python3 setup.py ../configs/experiment.example.yaml
+```
+
+The script constructs a base bundle through the registered `ModelFactory`. The selected
+model profile supplies the Hugging Face model and tokenizer identifiers and the
+architecture overrides. `model.weights_path` supplies the output path; its parent
+directory is created when necessary.
+
+The saved value remains a plain PyTorch dictionary containing a single `state_dict`
+entry:
 
 ```python
 torch.save(
-    {"state_dict": model.state_dict()},
-    "../default_checkpoints/Llama-2-7b-chat-hf.ckpt",
+    {"state_dict": base_bundle.model.state_dict()},
+    configuration.model.weights_path,
 )
 ```
 
-The exact directory and name are function parameters. This is a plain PyTorch
-dictionary containing a single `state_dict` entry; it is not a complete Lightning
-training checkpoint.
+It is not a complete Lightning training checkpoint. Authentication is read only
+from the `HF_TOKEN` environment variable by the Llama provider. When the variable
+is absent, Hugging Face receives `None` and may use its saved login state.
 
 Training constructs the larger injected model and loads this base dictionary with:
 
@@ -55,11 +67,17 @@ the full model.
 
 ## Loading During Inference
 
-The `static_load`, `irm_load`, and `irm_deactivated` inference branches all read
-`checkpoint["state_dict"]` with default strict loading. The checkpoint architecture,
-IRM target list, and model configuration must therefore match the model constructed
-from YAML. `irm_deactivated` changes runtime addition only after loading; it does not
-remove IRM state.
+The migrated `static_load` base branch first creates a base bundle and then reads
+`model.weights_path`. It accepts the retained `{"state_dict": ...}` wrapper and a
+plain state dictionary. Loading uses `strict=False` only to collect diagnostics;
+any missing or unexpected key causes a `ValueError`, so base-model weights cannot be
+silently omitted.
+
+The legacy `irm_load` and `irm_deactivated` branches continue to read
+`checkpoint["state_dict"]` with default strict loading. Their checkpoint
+architecture, IRM target list, and flat model configuration must match the
+constructed injected model. `irm_deactivated` changes runtime addition only after
+loading; it does not remove IRM state.
 
 There is no checkpoint conversion abstraction, IRM-only save/load path, or explicit
 resume-training argument in the active entrypoint. Checkpoint modernization and a

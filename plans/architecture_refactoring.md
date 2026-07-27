@@ -25,7 +25,7 @@ Task 0 will document the exact current behavior before migration work begins.
 
 ```python
 configuration = load_experiment_configuration("experiment.yaml")
-model_factory = create_default_model_factory()
+model_factory = create_model_factory()
 
 base_bundle = model_factory.create_bundle(
     model_spec=configuration.model,
