@@ -1,7 +1,6 @@
 import unittest
 from dataclasses import replace
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 from unittest.mock import patch
 
@@ -16,9 +15,6 @@ from lightning.dataset import DataModule
 from training.create_trainer import create_trainer
 from training.select_input_checkpoint import select_input_checkpoint
 from training.train import train
-from training.temporarily_prepare_legacy_data_when_missing import (
-    temporarily_prepare_legacy_data_when_missing,
-)
 from training.validate_training_sections import (
     validate_training_sections,
 )
@@ -150,105 +146,6 @@ class TrainingMigrationTest(unittest.TestCase):
         self.assertEqual(data_module.batch_size, 4)
         self.assertEqual(data_module.maximum_sequence_length, 128)
 
-    @patch(
-        "training.temporarily_prepare_legacy_data_when_missing."
-        "split_legacy_dataset"
-    )
-    def test_legacy_preparation_skips_existing_outputs(
-        self,
-        split_data,
-    ):
-        with TemporaryDirectory() as temporary_directory:
-            data_spec = DataSpec(
-                directory=Path(temporary_directory),
-                name="example",
-            )
-            tokenized_directory = (
-                data_spec.directory / "tokenized"
-            )
-            tokenized_directory.mkdir()
-            for split_name in ("train", "val", "test"):
-                (
-                    tokenized_directory
-                    / f"example_{split_name}.pkl"
-                ).touch()
-
-            temporarily_prepare_legacy_data_when_missing(
-                data_spec,
-                Mock(),
-            )
-
-        split_data.assert_not_called()
-
-    @patch(
-        "training.temporarily_prepare_legacy_data_when_missing."
-        "tokenize_legacy_split_dataframe"
-    )
-    @patch(
-        "training.temporarily_prepare_legacy_data_when_missing."
-        "split_legacy_dataset"
-    )
-    def test_legacy_preparation_preserves_swapped_split_mapping(
-        self,
-        split_data,
-        tokenize_dataframe,
-    ):
-        tokenized_dataframes = [
-            Mock(),
-            Mock(),
-            Mock(),
-        ]
-        tokenize_dataframe.side_effect = tokenized_dataframes
-
-        with TemporaryDirectory() as temporary_directory:
-            data_spec = DataSpec(
-                directory=Path(temporary_directory),
-                name="example",
-            )
-            temporarily_prepare_legacy_data_when_missing(
-                data_spec,
-                Mock(),
-            )
-
-            source_paths = [
-                call.args[0]
-                for call in tokenize_dataframe.call_args_list
-            ]
-            self.assertEqual(
-                source_paths,
-                [
-                    data_spec.directory
-                    / "split"
-                    / "example_train.csv",
-                    data_spec.directory
-                    / "split"
-                    / "example_test.csv",
-                    data_spec.directory
-                    / "split"
-                    / "example_val.csv",
-                ],
-            )
-            output_paths = [
-                dataframe.to_pickle.call_args.args[0]
-                for dataframe in tokenized_dataframes
-            ]
-            self.assertEqual(
-                output_paths,
-                [
-                    data_spec.directory
-                    / "tokenized"
-                    / "example_train.pkl",
-                    data_spec.directory
-                    / "tokenized"
-                    / "example_val.pkl",
-                    data_spec.directory
-                    / "tokenized"
-                    / "example_test.pkl",
-                ],
-            )
-
-        split_data.assert_called_once_with(data_spec)
-
     @patch("training.create_trainer.build_training_loggers")
     @patch("training.create_trainer.build_training_callbacks")
     @patch("training.create_trainer.Trainer")
@@ -288,10 +185,7 @@ class TrainingMigrationTest(unittest.TestCase):
     @patch("training.train.create_trainer")
     @patch("training.train.CausalLMTrainingTask")
     @patch("training.train.DataModule")
-    @patch(
-        "training.train."
-        "temporarily_prepare_legacy_data_when_missing"
-    )
+    @patch("training.train.validate_prepared_data")
     @patch("training.train.CheckpointIO")
     @patch("training.train.create_model_factory")
     @patch("training.train.seed_everything")
@@ -302,7 +196,7 @@ class TrainingMigrationTest(unittest.TestCase):
         seed_everything,
         create_factory,
         checkpoint_io_class,
-        prepare_data,
+        validate_prepared_data,
         data_module_class,
         training_task_class,
         create_trainer_mock,
@@ -315,7 +209,6 @@ class TrainingMigrationTest(unittest.TestCase):
         factory = create_factory.return_value
         factory.create_bundle.return_value = model_bundle
         trainer = create_trainer_mock.return_value
-
         train(Path("training.yaml"))
 
         seed_everything.assert_called_once_with(
@@ -327,9 +220,9 @@ class TrainingMigrationTest(unittest.TestCase):
             Path("base.ckpt"),
             allow_base_checkpoint_for_irm=True,
         )
-        prepare_data.assert_called_once_with(
+        validate_prepared_data.assert_called_once_with(
             data_spec=configuration.data,
-            tokenizer=model_bundle.tokenizer,
+            configuration_path=Path("training.yaml"),
         )
         training_task_class.assert_called_once_with(
             model_bundle=model_bundle,

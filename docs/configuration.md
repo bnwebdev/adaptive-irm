@@ -2,8 +2,8 @@
 
 ## Loading and Creation
 
-`src/tokenize_data.py` and legacy configuration utilities read flat YAML with
-`yaml.safe_load` and immediately expose every top-level key as an attribute:
+Legacy configuration utilities read flat YAML with `yaml.safe_load` and immediately
+expose every top-level key as an attribute:
 
 ```python
 configuration_dictionary = yaml.safe_load(configuration_file)
@@ -22,10 +22,10 @@ dictionary with `write_config_file`.
 
 ## Legacy Checked-In Top-Level Fields
 
-The checked-in flat YAML and its creation scripts remain for the standalone legacy
-data-preparation path and inactive legacy model code. Production setup, training,
-and inference do not consume this shape. The table records the remaining or
-historical legacy consumer so the old workflow can be traced.
+The checked-in flat YAML and its creation scripts remain for inactive legacy model
+code. Production setup, data preparation, training, and inference do not consume
+this shape. The table records historical consumers so the old workflow can be
+traced.
 
 | Group | Field | Legacy consumer |
 | --- | --- | --- |
@@ -94,8 +94,7 @@ null. Any unrecognized model name raises `ValueError("Invalid model name specifi
 ## Additive Validated Configuration
 
 `src/configuration/` provides the immutable production configuration path. Setup,
-training, and every standalone inference mode use it. Only the standalone legacy
-`src/tokenize_data.py` path continues to use `Struct`.
+data preparation, training, and every standalone inference mode use it.
 
 The public loader is:
 
@@ -116,9 +115,11 @@ prompts become tuples so collection contents are immutable as well.
 
 Only `model` and `output` are required while loading. `runtime` receives defaults
 when omitted; `irm`, `data`, `training`, and `inference` are optional because the
-schema serves multiple entrypoints. Training then requires `irm`, `data`, and
-`training` and names any missing section before construction. The minimal example
-is `configs/experiment.example.yaml`; a complete training example is
+schema serves multiple entrypoints. Data preparation requires `data` and raises
+`ConfigurationError("Data preparation requires a data section")` when it is
+missing. Training requires `irm`, `data`, and `training` and names any missing
+section before construction. The minimal example is
+`configs/experiment.example.yaml`; a complete preparation and training example is
 `configs/training.example.yaml`.
 
 The model-factory input is deliberately limited to:
@@ -139,10 +140,12 @@ and credentials remain outside provider profiles.
 
 `ModelFactory` consumes `ModelSpec` and resolves the selected provider profile. It
 does not receive the experiment's data, training, inference, runtime, or output
-sections. Setup, training, and every inference mode pass `configuration.model` to
-the factory. Training separately passes `IRMSpec` for IRM attachment and sends the
-remaining typed sections only to their corresponding runner components. Inference
-generation settings and configured prompts come from
+sections. Setup, data preparation, training, and every inference mode pass
+`configuration.model` to the factory. Data preparation calls only
+`ModelFactory.create_tokenizer`; it does not create a base or IRM model. Training
+separately passes `IRMSpec` for IRM attachment and sends the remaining typed
+sections only to their corresponding runner components. Inference generation
+settings and configured prompts come from
 `InferenceSpec`; repeated command-line `--prompt` values override its prompt tuple.
 IRM inference also passes `IRMSpec` to bundle construction and requires
 `irm.checkpoint_path`. A setup checkpoint operation requires `model.weights_path`;

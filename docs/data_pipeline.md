@@ -2,22 +2,26 @@
 
 ## Raw Input and Splitting
 
-`src/tokenize_data.py` can still run directly with a legacy flat YAML path.
-Production training no longer calls it unconditionally. For Task 9 compatibility,
-`training.temporarily_prepare_legacy_data_when_missing` checks all three prepared
-pickle paths and performs equivalent splitting and tokenization only when at least
-one is absent.
+Dataset preparation is an explicit workflow using a validated experiment
+configuration:
 
-Both paths expect:
+```bash
+python3 src/tokenize_data.py configs/training.example.yaml
+```
+
+Pass `--force` to recreate all prepared files. Without `--force`,
+`DatasetPreparer` returns immediately when all three prepared files already exist.
+If any prepared file is missing, it recreates all three splits so they remain a
+consistent set.
+
+The workflow expects:
 
 ```text
 {data.directory}/{data.name}.csv
 ```
 
-The CSV must contain a `text` column. The shared
-`data_preparation.split_legacy_dataset` utility reads only that column, creates
-temporary `Index` and `Fake_Label` sequences, and uses scikit-learn
-`train_test_split` twice with random seed 42:
+The CSV must contain a `text` column. `load_source_dataset` reads that column and
+`split_dataset` uses scikit-learn `train_test_split` twice with random seed 42:
 
 ```text
 all rows
@@ -25,32 +29,34 @@ all rows
   -> initial train becomes 90% final train, 5% validation
 ```
 
-It writes `{name}_{train,test,val}.csv` beneath `{directory}/split/`. Pandas
-includes its default CSV index in those files.
+Splitting occurs in memory. The explicit workflow does not create intermediate
+split CSV files. A missing source file and a missing `text` column are reported by
+pandas before any tokenized output is written.
 
 ## Tokenization and Saved Mapping
 
-The standalone legacy entrypoint constructs either its configured Hugging Face or
-SentencePiece tokenizer. The temporary production-training compatibility path
-instead receives the tokenizer already created by `ModelFactory` and calls it with
-`add_special_tokens=True` and `padding=False`. The raw `text` column is dropped and
-the token list is stored in `Tokenized_Data`.
+`prepare_data` loads the validated configuration and asks `ModelFactory` for the
+tokenizer selected by `ModelSpec`. Tokenizer creation does not instantiate a
+language model. `DatasetPreparer` calls the tokenizer with
+`add_special_tokens=True` and `padding=False`. Each saved frame contains the source
+row index in `Index` and its token list in `Tokenized_Data`.
 
-Task 9 deliberately preserves the implemented validation/test naming swap:
+Prepared paths are represented by `PreparedDatasetPaths`:
 
 ```text
 tokenized train split      -> tokenized/{name}_train.pkl
-tokenized validation split -> tokenized/{name}_test.pkl
-tokenized test split       -> tokenized/{name}_val.pkl
+tokenized validation split -> tokenized/{name}_val.pkl
+tokenized test split       -> tokenized/{name}_test.pkl
 ```
 
-Consequently `DataModule` opens `_val.pkl` for validation and consumes the original
-test split. It opens `_test.pkl` for testing and consumes the original validation
-split. Task 10 is responsible for correcting this mismatch.
+The former validation/test source swap is corrected. `DataModule` and preparation
+share `build_prepared_dataset_paths`, so validation consumes the validation split
+and test consumes the test split.
 
-Prepared paths are constructed by
-`data_preparation.build_tokenized_dataset_path` from `DataSpec`; `DataModule` no
-longer reads flat configuration fields or model configuration dictionaries.
+Training never creates or modifies raw, split, or tokenized data. Before seeding or
+model construction it verifies that all three prepared paths exist. A missing file
+raises `MissingPreparedDatasetError` with the preparation command and every missing
+path.
 
 ## Dataset Items and Batching
 

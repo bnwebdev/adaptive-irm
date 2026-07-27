@@ -9,10 +9,10 @@ classes through `ModelFactory`. Model code under `src/llama_models/` is an inact
 repository copy of the earlier Hugging Face Llama implementation with a separate
 injected branch.
 
-Production setup, training, inference, and Task 9's temporary missing-data
-preparation use the Hugging Face tokenizer resolved by the selected provider
-profile. The local SentencePiece wrapper remains available only to the standalone
-legacy tokenization script.
+Production setup, explicit data preparation, training, and inference use the
+Hugging Face tokenizer resolved by the selected provider profile. The local
+SentencePiece wrapper remains available only to inactive maintenance and legacy
+code.
 
 The repository README targets Python 3.10. Dependencies are installed from the
 fully pinned `requirements.txt`:
@@ -32,10 +32,10 @@ the additive configuration, profiles, factory, and migrated base runtime paths.
 
 ## Repository Areas
 
-- `configs/` contains flat YAML configuration shared by setup, data processing,
-  training, and inference concerns.
-- `datasets/` contains the tracked raw CSV datasets. Tokenization also creates
-  untracked `split/` and `tokenized/` subdirectories beneath a selected dataset.
+- `configs/` contains validated experiment examples, provider-owned model profiles,
+  and an older flat YAML configuration.
+- `datasets/` contains the tracked raw CSV datasets. Explicit preparation creates
+  an untracked `tokenized/` subdirectory beneath the selected dataset.
 - `runs/` is the intended destination for Lightning logs, validation predictions,
   checkpoints, and inference tensor-logging results.
 - `src/lightning/` contains the active typed `DataModule` and `DataSet`, plus older
@@ -67,11 +67,17 @@ src/create_training_config.py or src/create_inference_config.py
   -> call utils.create_config.create_config_dict()
   -> write one flat YAML file
 
+src/tokenize_data.py
+  -> load validated experiment configuration
+  -> create only the provider-selected tokenizer through ModelFactory
+  -> prepare 90% train, 5% validation, and 5% test pickle files
+  -> reuse a complete prepared set unless --force is passed
+
 src/injected_train.py
   -> load validated experiment configuration
+  -> require all prepared dataset files without modifying them
   -> create an IRM model/tokenizer bundle through ModelFactory
   -> load a base or IRM checkpoint through CheckpointIO
-  -> temporarily prepare data only when prepared files are missing
   -> wrap the bundle in CausalLMTrainingTask
   -> train locally through PyTorch Lightning
 
@@ -84,7 +90,6 @@ src/injected_inference.py
   -> print results with base and IRM labels
 ```
 
-A provider registry and model factory exist under `src/model_factory/`. Setup,
-training, and all inference modes use them. Explicit standalone data preparation
-remains for Task 10; Task 9 training temporarily prepares missing files with the
-factory-created tokenizer.
+A provider registry and model factory exist under `src/model_factory/`. Setup, data
+preparation, training, and all inference modes use them. Data preparation is
+explicit and training only consumes its completed outputs.

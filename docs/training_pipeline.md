@@ -13,11 +13,22 @@ python3 injected_train.py ../configs/training.example.yaml
 `data`, and `training` sections. A missing section fails before model construction
 with an error that names the section.
 
-The runner seeds Lightning and its workers from `runtime.seed`, then creates an IRM
-`ModelBundle` through the public `ModelFactory`. Production training therefore has
-no concrete Llama or tokenizer imports and no direct access to `model.model.irm`.
-Provider-specific model construction and IRM hook attachment remain inside the
-selected provider.
+Training then validates the three `PreparedDatasetPaths`. If any are missing, it
+raises `MissingPreparedDatasetError` before seeding or model construction. The
+error lists the missing paths and directs the user to run:
+
+```bash
+python src/tokenize_data.py path/to/training.yaml
+```
+
+Training never creates or modifies raw, split, or tokenized data. Preparation is a
+separate, idempotent workflow documented in `docs/data_pipeline.md`.
+
+After validation, the runner seeds Lightning and its workers from `runtime.seed`,
+then creates an IRM `ModelBundle` through the public `ModelFactory`. Production
+training therefore has no concrete Llama or tokenizer imports and no direct access
+to `model.model.irm`. Provider-specific model construction and IRM hook attachment
+remain inside the selected provider.
 
 ## Checkpoint Initialization
 
@@ -29,17 +40,6 @@ An IRM checkpoint must contain canonical `model.irm.*` state. When training star
 from `model.weights_path`, the runner explicitly allows only the newly attached
 `model.irm.*` keys to remain missing. Inference retains strict IRM-state validation.
 Other missing or unexpected checkpoint keys still fail.
-
-## Temporary Data Compatibility
-
-Task 9 retains automatic preparation only as a compatibility path.
-`temporarily_prepare_legacy_data_when_missing` first checks the expected train,
-validation, and test pickle paths. It does nothing when all three exist. If any are
-missing, it reuses the factory bundle tokenizer to split and tokenize the raw CSV.
-
-This temporary path preserves the legacy validation/test source mapping documented
-in `docs/data_pipeline.md`. Task 10 will replace it with an explicit preparation
-entrypoint and remove all preparation from training.
 
 ## Data Module and Training Task
 

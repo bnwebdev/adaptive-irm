@@ -13,7 +13,7 @@
    - Task 7: Unify base and IRM inference [DONE]
    - Task 8: Add model-independent IRM training task [DONE]
    - Task 9: Migrate training to ModelFactory [DONE]
-   - Task 10: Use ModelFactory tokenizer for data preparation [TODO]
+   - Task 10: Use ModelFactory tokenizer for data preparation [DONE]
    - Task 11: Remove inactive legacy model implementations [TODO]
    - Task 12: Explain model providers and migration workflow [TODO]
 

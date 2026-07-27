@@ -4,15 +4,13 @@ from pytorch_lightning import seed_everything
 
 from checkpoints import CheckpointIO
 from configuration import load_experiment_config
+from data_preparation import validate_prepared_data
 from lightning.dataset import DataModule
 from model_factory import create_model_factory
 from model_factory import ModelVariant
 from training.causal_lm_training_task import CausalLMTrainingTask
 from training.create_trainer import create_trainer
 from training.select_input_checkpoint import select_input_checkpoint
-from training.temporarily_prepare_legacy_data_when_missing import (
-    temporarily_prepare_legacy_data_when_missing,
-)
 from training.validate_training_sections import (
     validate_training_sections,
 )
@@ -21,6 +19,11 @@ from training.validate_training_sections import (
 def train(configuration_path: Path) -> None:
     configuration = load_experiment_config(configuration_path)
     validate_training_sections(configuration)
+
+    validate_prepared_data(
+        data_spec=configuration.data,
+        configuration_path=configuration_path,
+    )
 
     seed_everything(
         configuration.runtime.seed,
@@ -46,11 +49,6 @@ def train(configuration_path: Path) -> None:
                 configuration.irm.checkpoint_path is None
             ),
         )
-
-    temporarily_prepare_legacy_data_when_missing(
-        data_spec=configuration.data,
-        tokenizer=model_bundle.tokenizer,
-    )
 
     data_module = DataModule(
         data_spec=configuration.data,

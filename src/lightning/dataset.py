@@ -3,10 +3,7 @@ from torch.utils.data import DataLoader
 from transformers import PreTrainedTokenizerBase
 
 from configuration import DataSpec
-from data_preparation import build_tokenized_dataset_path
-from data_preparation.data_constants import TEST_SPLIT
-from data_preparation.data_constants import TRAIN_SPLIT
-from data_preparation.data_constants import VALIDATION_SPLIT
+from data_preparation import build_prepared_dataset_paths
 from lightning.data_set import DataSet
 
 
@@ -18,18 +15,10 @@ class DataModule(LightningDataModule):
         maximum_sequence_length: int,
     ):
         super().__init__()
-        self.train_path = build_tokenized_dataset_path(
-            data_spec,
-            TRAIN_SPLIT,
-        )
-        self.validation_path = build_tokenized_dataset_path(
-            data_spec,
-            VALIDATION_SPLIT,
-        )
-        self.test_path = build_tokenized_dataset_path(
-            data_spec,
-            TEST_SPLIT,
-        )
+        prepared_paths = build_prepared_dataset_paths(data_spec)
+        self.train_path = prepared_paths.train
+        self.validation_path = prepared_paths.validation
+        self.test_path = prepared_paths.test
         self.tokenizer = tokenizer
         self.batch_size = data_spec.batch_size
         self.maximum_sequence_length = maximum_sequence_length

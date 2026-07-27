@@ -86,9 +86,8 @@ Setup, training, and all production inference modes use this boundary. Setup sav
 the factory model's state dictionary. Base and IRM inference consume the model and
 tokenizer from their respective bundles, and comparison passes both bundles through
 the model-independent `InferenceRunner`. Training wraps an IRM bundle in
-`CausalLMTrainingTask`. Task 9's temporary missing-data compatibility path also uses
-the tokenizer from that bundle; standalone explicit data preparation remains legacy
-until Task 10.
+`CausalLMTrainingTask`. Explicit data preparation calls
+`ModelFactory.create_tokenizer()` and does not instantiate a language model.
 
 ## Model-Independent Injection Contract
 
