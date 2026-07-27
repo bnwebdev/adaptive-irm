@@ -5,8 +5,14 @@ from transformers import PreTrainedModel
 from transformers import PreTrainedTokenizerBase
 
 from configuration import IRMSpec
+from injection import FeedForwardIRM
+from injection import InjectionHandle
+from model_factory.llama_injection_controller import (
+    LlamaInjectionController,
+)
 from model_factory.model_provider import ModelProvider
 from model_factory.read_hugging_face_token import read_hugging_face_token
+from model_factory.validate_layer_index import validate_layer_index
 from model_profiles import LlamaProfileResolver
 from model_profiles import ResolvedModelProfile
 
@@ -66,7 +72,76 @@ class LlamaProvider(ModelProvider):
         model: PreTrainedModel,
         profile: ResolvedModelProfile,
         irm_spec: IRMSpec,
-    ) -> "InjectionHandle":
-        raise NotImplementedError(
-            "Llama IRM attachment is not available yet"
+    ) -> InjectionHandle:
+        decoder_layers = model.model.layers
+        number_of_layers = len(decoder_layers)
+
+        validate_layer_index(
+            irm_spec.source_layer,
+            number_of_layers,
+        )
+
+        if not irm_spec.target_layers:
+            raise ValueError(
+                "IRM target layers must not be empty"
+            )
+
+        for target_layer in irm_spec.target_layers:
+            validate_layer_index(
+                target_layer,
+                number_of_layers,
+            )
+
+        injection_module = FeedForwardIRM(
+            hidden_size=profile.hidden_size,
+            target_layers=list(irm_spec.target_layers),
+            size_modifier=irm_spec.size_modifier,
+        )
+
+        model.model.irm = injection_module
+
+        controller = LlamaInjectionController(
+            injection_module
+        )
+
+        controller.hook_handles.append(
+            model.register_forward_pre_hook(
+                controller.reset_forward_state
+            )
+        )
+
+        source_layer = decoder_layers[
+            irm_spec.source_layer
+        ]
+
+        controller.hook_handles.append(
+            source_layer.register_forward_pre_hook(
+                controller.remember_source_residual
+            )
+        )
+
+        controller.hook_handles.append(
+            source_layer.self_attn.register_forward_hook(
+                controller.compute_from_attention
+            )
+        )
+
+        for target_layer in irm_spec.target_layers:
+            injection_hook = (
+                controller.create_injection_hook(
+                    target_layer
+                )
+            )
+            hook_handle = (
+                decoder_layers[target_layer]
+                .post_attention_layernorm
+                .register_forward_pre_hook(
+                    injection_hook
+                )
+            )
+            controller.hook_handles.append(hook_handle)
+
+        return InjectionHandle(
+            module=injection_module,
+            detach_callback=controller.remove_hooks,
         )

@@ -65,19 +65,23 @@ the same composition root rather than constructing providers directly.
   EOS as padding only when no padding token exists;
 - base-model construction loads `AutoConfig`, applies the profile architecture
   overrides, and passes that configuration to `AutoModelForCausalLM`; and
+- IRM attachment validates the configured source and target layer indices, registers
+  one `FeedForwardIRM` at `model.model.irm`, and installs Llama-specific forward
+  hooks; and
 - Hugging Face authentication is read from `HF_TOKEN`, with an absent value passed
   as `None` so the Hugging Face saved login state remains available.
 
 `ModelFactory.create_tokenizer()` resolves and creates only a tokenizer. Base bundle
 creation returns a `ModelBundle` containing the model, tokenizer, resolved profile,
-and `ModelVariant.BASE`. IRM construction and `InjectionHandle` remain deliberate
-temporary boundaries: IRM bundle requests and Llama attachment raise clear
-`NotImplementedError` messages until the later IRM tasks implement them.
+and `ModelVariant.BASE`. IRM bundle creation requires a non-null `IRMSpec`, creates
+the same Hugging Face base model, delegates attachment to the selected provider, and
+returns `ModelVariant.IRM` with a non-null `InjectionHandle`.
 
 Setup and the two base inference branches now use this boundary. Setup saves the
 factory model's state dictionary, while base inference consumes both the model and
-tokenizer from a base bundle. IRM inference, training, and data preparation still use
-their legacy direct construction paths.
+tokenizer from a base bundle. The factory IRM path is directly callable and tested,
+but production IRM inference, training, and data preparation still use their legacy
+direct construction paths.
 
 ## Model-Independent Injection Contract
 
@@ -134,7 +138,37 @@ layer 0 attention output + residual
 ```
 
 Layer 0 can both produce the IRM output and receive its own selected delta. The source
-layer is not configurable in the current implementation.
+layer remains fixed at layer 0 in the legacy implementation and is selected by
+`IRMSpec.source_layer` in the provider path.
+
+## Llama Hook Attachment
+
+`LlamaInjectionController` contains all transient forward state and hook handles for
+the provider path. The generic factory and injection contracts do not refer to
+`model.model.layers`, `self_attn`, or `post_attention_layernorm`.
+
+Attachment performs these steps:
+
+```text
+validate source and target indices against model.model.layers
+  -> register FeedForwardIRM at model.model.irm
+  -> reset cached residual and deltas before each causal-model forward
+  -> capture the source decoder block input
+  -> observe the source self-attention output
+  -> compute deltas from source residual + attention output
+  -> apply each selected delta before its target post-attention normalization
+```
+
+An empty target list or an index outside `[0, number_of_layers)` raises `ValueError`.
+The controller raises `RuntimeError` if the attention hook runs without source
+residual capture, while `FeedForwardIRM` raises if a target hook attempts application
+before delta computation. Calling `InjectionHandle.detach()` removes every installed
+hook; repeated detachment is safe.
+
+Base bundles do not create `model.model.irm` or install these hooks. Disabling an IRM
+bundle through its handle preserves delta computation and diagnostics but returns the
+exact target hidden-state tensors unchanged. With identical model weights and
+evaluation settings, its logits therefore match those from a base bundle.
 
 ## Activation and Logging
 
@@ -143,7 +177,9 @@ and the latest diagnostic deltas but makes target-layer application return the
 unmodified hidden states; `enable()` restores delta addition.
 
 `FeedForwardIRM.diagnostics()` returns its latest delta tensor without converting,
-writing, or visualizing it. For the active legacy path, `LegacyTensorReporter`
+writing, or visualizing it. Its cached deltas are cleared at the start of every
+provider-path model forward so a failed or out-of-order hook cannot reuse values from
+a previous request. For the active legacy path, `LegacyTensorReporter`
 receives those diagnostics and preserves the existing per-token CSV and prompt
 heatmap workflow when `do_logging` is true. The reporter writes below
 `{default_root_dir}/results/{experiment_name}/`; the neural module itself has no

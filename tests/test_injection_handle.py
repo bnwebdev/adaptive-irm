@@ -48,6 +48,13 @@ class InjectionHandleTest(unittest.TestCase):
         ):
             self.module.apply(1, torch.randn(2, 5, 4))
 
+    def test_clear_cached_deltas_removes_previous_forward_state(self):
+        self.module.compute(torch.randn(2, 5, 4))
+
+        self.module.clear_cached_deltas()
+
+        self.assertIsNone(self.module.latest_deltas)
+
     def test_apply_rejects_non_target_layer(self):
         self.module.compute(torch.randn(2, 5, 4))
 

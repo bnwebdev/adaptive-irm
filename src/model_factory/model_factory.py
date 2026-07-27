@@ -25,14 +25,31 @@ class ModelFactory:
         variant: ModelVariant,
         irm_spec: IRMSpec | None = None,
     ) -> ModelBundle:
+        if (
+            variant == ModelVariant.IRM
+            and irm_spec is None
+        ):
+            raise ValueError(
+                "IRM bundle construction requires an IRM specification"
+            )
+
         provider = self.registry.get(model_spec.provider)
         profile = provider.resolve_profile(model_spec.profile)
         tokenizer = provider.create_tokenizer(profile)
         model = provider.create_base_model(profile)
 
         if variant == ModelVariant.IRM:
-            raise NotImplementedError(
-                "IRM bundle construction is not available yet"
+            injection = provider.attach_irm(
+                model,
+                profile,
+                irm_spec,
+            )
+            return ModelBundle(
+                model=model,
+                tokenizer=tokenizer,
+                profile=profile,
+                variant=ModelVariant.IRM,
+                injection=injection,
             )
 
         return ModelBundle(

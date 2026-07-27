@@ -112,17 +112,5 @@ class LlamaProviderTest(unittest.TestCase):
             token="test-token",
         )
 
-    def test_irm_attachment_reports_temporary_error(self):
-        with self.assertRaisesRegex(
-            NotImplementedError,
-            "Llama IRM attachment is not available yet",
-        ):
-            self.provider.attach_irm(
-                Mock(),
-                self.profile,
-                Mock(),
-            )
-
-
 if __name__ == "__main__":
     unittest.main()

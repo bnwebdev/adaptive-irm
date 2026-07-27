@@ -70,6 +70,25 @@ during state loading. Existing injected checkpoints using canonical or aliased
 `basic_forward` paths therefore remain loadable even though newly saved state
 dictionaries use the clearer `network` name.
 
+## Factory IRM State
+
+The directly callable factory IRM path attaches one `FeedForwardIRM` to the ordinary
+Hugging Face Llama model at `model.model.irm`. This placement preserves canonical
+state-dictionary keys beginning with:
+
+```text
+model.irm.network.
+```
+
+Unlike the legacy copied decoder, provider hooks reference the shared module without
+registering it beneath each decoder layer. A newly created factory IRM state
+dictionary therefore has no `model.layers.<layer>.irm.*` aliases. Base bundles have
+neither IRM keys nor injection hooks.
+
+Task 6 does not change production checkpoint loading or saving. Factory-created IRM
+bundles expose the correct state through `model.state_dict()` for validation and for
+the later model-independent checkpoint workflow.
+
 ## Loading During Inference
 
 The migrated `static_load` base branch first creates a base bundle and then reads

@@ -87,6 +87,9 @@ class FeedForwardIRM(InjectionModule):
     def diagnostics(self) -> dict[str, Any]:
         return {"latest_deltas": self.latest_deltas}
 
+    def clear_cached_deltas(self) -> None:
+        self.latest_deltas = None
+
     def _load_from_state_dict(
         self,
         state_dictionary,

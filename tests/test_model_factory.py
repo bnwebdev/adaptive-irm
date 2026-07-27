@@ -81,18 +81,41 @@ class ModelFactoryTest(unittest.TestCase):
         self.assertEqual(bundle.variant, ModelVariant.BASE)
         self.assertIsNone(bundle.injection)
 
-    def test_create_irm_bundle_reports_temporary_error(self):
+    def test_create_irm_bundle_uses_provider_attachment(self):
         irm_spec = IRMSpec(source_layer=0, target_layers=(1,))
+        injection = Mock(name="injection")
+        self.provider.attach_irm.return_value = injection
 
+        bundle = self.factory.create_bundle(
+            self.model_spec,
+            ModelVariant.IRM,
+            irm_spec,
+        )
+
+        self.provider.attach_irm.assert_called_once_with(
+            self.model,
+            self.profile,
+            irm_spec,
+        )
+        self.assertIs(bundle.model, self.model)
+        self.assertIs(bundle.tokenizer, self.tokenizer)
+        self.assertIs(bundle.profile, self.profile)
+        self.assertEqual(bundle.variant, ModelVariant.IRM)
+        self.assertIs(bundle.injection, injection)
+
+    def test_create_irm_bundle_requires_specification(self):
         with self.assertRaisesRegex(
-            NotImplementedError,
-            "IRM bundle construction is not available yet",
+            ValueError,
+            "^IRM bundle construction requires an IRM specification$",
         ):
             self.factory.create_bundle(
                 self.model_spec,
                 ModelVariant.IRM,
-                irm_spec,
             )
+
+        self.provider.resolve_profile.assert_not_called()
+        self.provider.create_tokenizer.assert_not_called()
+        self.provider.create_base_model.assert_not_called()
 
 
 if __name__ == "__main__":
