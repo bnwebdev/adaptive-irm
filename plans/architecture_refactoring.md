@@ -59,6 +59,8 @@ IRMTrainingRunner().train(
 - IRM bundles support inference and IRM-only training.
 - The current full `{"state_dict": ...}` checkpoint format remains unchanged.
 - Future IRM-only checkpoint work will be isolated behind `CheckpointIO`.
+- Migrated training targets local, single-node execution. The legacy SLURM branch
+  will not be preserved.
 - Each task is implemented and reviewed separately.
 - Documentation describes the current completed state after every task.
 

@@ -40,10 +40,42 @@ profiles retain the corresponding values from `get_HF_config()`, including the
 existing 128-token maximum sequence length.
 
 An unknown name raises `UnknownModelProfileError` and lists the available profile
-names. This resolver is additive in Task 2: `get_HF_config()`, the legacy
-`model_config`, and all current model-construction entrypoints remain unchanged.
-The provider and factory introduced by later tasks will consume the resolved
-profile.
+names. `get_HF_config()`, the legacy `model_config`, and all current
+model-construction entrypoints remain unchanged.
+
+## Additive Provider and Factory Boundary
+
+`src/model_factory/` now provides the model-independent construction boundary for
+later runtime migration. `ModelFactory` accepts only a `ModelSpec`, a
+`ModelVariant`, and an optional `IRMSpec`; training, data, inference, runtime, and
+output configuration do not enter this boundary.
+
+The factory resolves the selected provider through `ModelRegistry`. Registration
+rejects duplicate names with `DuplicateProviderError`, while lookup rejects unknown
+names with `UnknownProviderError` and reports the sorted available names. The shared
+`create_default_model_factory()` composition function registers the Llama provider
+against the checked-in Llama profile resolver. Future entrypoints can therefore use
+the same composition root rather than constructing providers directly.
+
+`LlamaProvider` owns the Llama-specific Hugging Face construction:
+
+- profile resolution delegates to `LlamaProfileResolver`;
+- tokenizer construction uses the profile tokenizer identifier, explicitly selects
+  the slow tokenizer to preserve the current `LlamaTokenizer` approach, and assigns
+  EOS as padding only when no padding token exists;
+- base-model construction loads `AutoConfig`, applies the profile architecture
+  overrides, and passes that configuration to `AutoModelForCausalLM`; and
+- Hugging Face authentication is read from `HF_TOKEN`, with an absent value passed
+  as `None` so the Hugging Face saved login state remains available.
+
+`ModelFactory.create_tokenizer()` resolves and creates only a tokenizer. Base bundle
+creation returns a `ModelBundle` containing the model, tokenizer, resolved profile,
+and `ModelVariant.BASE`. IRM construction and `InjectionHandle` remain deliberate
+temporary boundaries: IRM bundle requests and Llama attachment raise clear
+`NotImplementedError` messages until the later IRM tasks implement them.
+
+This boundary is additive in Task 3. Production setup, training, inference, and data
+entrypoints still use their legacy direct construction paths.
 
 ## IRM Network
 

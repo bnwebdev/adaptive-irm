@@ -107,7 +107,6 @@ Put trainer creation in one dedicated factory class or utility, consistent with 
 trainer_arguments = {
     "accelerator": configuration.runtime.accelerator,
     "devices": configuration.runtime.devices,
-    "num_nodes": configuration.runtime.number_of_nodes,
     "accumulate_grad_batches": (
         configuration.training
         .gradient_accumulation_steps
@@ -128,14 +127,6 @@ trainer_arguments = {
         configuration.output
     ),
 }
-
-if configuration.runtime.use_slurm:
-    trainer_arguments["plugins"] = [
-        SLURMEnvironment(
-            requeue_signal=signal.SIGHUP
-        )
-    ]
-    trainer_arguments["strategy"] = "ddp"
 ```
 
 Convert `injected_train.py` into argument parsing plus a call to the training runner. Remove:
@@ -144,6 +135,7 @@ Convert `injected_train.py` into argument parsing plus a call to the training ru
 - direct IRM member access;
 - manual freeze loops;
 - direct YAML-to-`Struct` conversion;
+- the legacy SLURM environment, DDP strategy, and multi-node trainer branch;
 - inline trainer construction.
 
 ## Validation
@@ -152,7 +144,8 @@ Convert `injected_train.py` into argument parsing plus a call to the training ru
 - Load a current-shaped checkpoint with `strict=False`.
 - Run a one-batch training smoke path.
 - Confirm only handle parameters are trainable.
-- Confirm local and SLURM trainer arguments retain existing behavior.
+- Confirm local trainer arguments retain existing behavior on CPU and Apple Silicon.
+- Confirm the migrated training path imports no SLURM environment integration.
 - Update training, configuration, data, and checkpoint documentation.
 
 ## Acceptance Criteria
@@ -161,4 +154,5 @@ Convert `injected_train.py` into argument parsing plus a call to the training ru
 - Production training uses `CausalLMTrainingTask`.
 - `DataModule` receives explicit typed inputs.
 - No model-family logic exists in the trainer builder.
+- Migrated training has no SLURM or multi-node execution branch.
 - Temporary automatic data preparation is clearly labelled for removal in Task 10.

@@ -131,6 +131,11 @@ model identifier, tokenizer identifier, and provider-owned architecture override
 Dataset paths, IRM layer choices, training settings, runtime devices, output paths,
 and credentials remain outside provider profiles.
 
+The additive `ModelFactory` consumes `ModelSpec` and resolves the selected provider
+profile. It does not receive the experiment's data, training, inference, runtime, or
+output sections. Production entrypoints still use the legacy `Struct` path until
+their migration tasks are completed.
+
 `configuration.load_yaml_mapping` is the shared YAML reader used by both the
 experiment loader and model-profile resolver. It requires a mapping at the document
 root and reports invalid YAML through `ConfigurationError`.

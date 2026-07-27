@@ -77,6 +77,7 @@ src/injected_inference.py
   -> request IRM tensor-log visualization
 ```
 
-The provider and factory architecture described in
-`plans/architecture_refactoring.md` is future work. It is not part of the current
-runtime documented here.
+An additive provider registry and model factory now exist under
+`src/model_factory/`, but production entrypoints do not use them yet. The current
+runtime documented above therefore remains unchanged while later tasks migrate each
+workflow to the shared factory.

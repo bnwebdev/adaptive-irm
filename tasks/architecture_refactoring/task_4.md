@@ -13,7 +13,7 @@ The factory must create both the tokenizer and base model. Callers must not invo
 
 ## Detailed Description
 
-Create one credential utility:
+Reuse the credential utility introduced with the factory boundary:
 
 ```python
 def read_hugging_face_token() -> str | None:
@@ -98,6 +98,13 @@ Do not migrate:
 - Verify setup saves `{"state_dict": ...}`.
 - Verify the factory chooses the profile’s model and tokenizer identifiers.
 - Verify base inference uses the bundle’s tokenizer.
+- Compare representative prompt token IDs and special-token IDs between the legacy
+  `LlamaTokenizer` path and the factory tokenizer. The factory must use the slow
+  tokenizer implementation and produce the same IDs for the checked-in Llama
+  profiles.
+- Verify the resolved architecture overrides match the legacy `model_config` values
+  and that current base checkpoint keys load without silently losing base-model
+  weights.
 - Verify no credential is read from source or YAML.
 - Update setup, inference, and checkpoint documentation to reflect the partially migrated state.
 
@@ -107,4 +114,6 @@ Do not migrate:
 - Base inference uses `ModelFactory`.
 - IRM inference and training remain unchanged.
 - Existing checkpoint shape is retained.
+- Checked-in Llama profiles retain legacy tokenizer, special-token, architecture,
+  and checkpoint behavior.
 - Tokenizer creation still happens inside `ModelFactory`.
