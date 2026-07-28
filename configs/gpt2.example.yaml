@@ -1,0 +1,25 @@
+model:
+  provider: gpt2
+  profile: gpt2_base
+  weights_path: default_checkpoints/gpt2.ckpt
+  maximum_sequence_length: 128
+
+irm:
+  source_layer: 0
+  target_layers:
+    - 1
+
+data:
+  directory: datasets/example
+  name: example
+
+training: {}
+
+inference:
+  max_new_tokens: 64
+  prompts:
+    - "Example prompt"
+
+output:
+  root_directory: runs/gpt2_example
+  experiment_name: gpt2_example

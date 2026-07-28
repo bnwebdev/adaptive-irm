@@ -30,8 +30,8 @@ class TrainingMigrationTest(unittest.TestCase):
     ) -> ExperimentConfig:
         return ExperimentConfig(
             model=ModelSpec(
-                provider="llama",
-                profile="llama2_7b_chat",
+                provider="gpt2",
+                profile="gpt2_base",
                 weights_path=Path("base.ckpt"),
             ),
             irm=(
@@ -85,8 +85,8 @@ class TrainingMigrationTest(unittest.TestCase):
 
     def test_input_checkpoint_prefers_irm_checkpoint(self):
         model_spec = ModelSpec(
-            provider="llama",
-            profile="llama2_7b_chat",
+            provider="gpt2",
+            profile="gpt2_base",
             weights_path=Path("base.ckpt"),
         )
 

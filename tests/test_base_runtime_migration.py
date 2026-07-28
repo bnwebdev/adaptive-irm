@@ -70,8 +70,8 @@ class BaseRuntimeMigrationTest(unittest.TestCase):
                 / "base.ckpt"
             )
             model_spec = ModelSpec(
-                provider="llama",
-                profile="llama2_7b_chat",
+                provider="gpt2",
+                profile="gpt2_base",
                 weights_path=checkpoint_path,
             )
             configuration = self.create_configuration(model_spec)

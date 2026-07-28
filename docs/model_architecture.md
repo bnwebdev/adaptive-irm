@@ -45,10 +45,9 @@ output configuration do not enter this boundary.
 The factory resolves the selected provider through `ModelRegistry`. Registration
 rejects duplicate names with `DuplicateProviderError`, while lookup rejects unknown
 names with `UnknownProviderError` and reports the sorted available names. The shared
-`create_model_factory()` composition function registers the Llama provider
-against the checked-in Llama profile resolver. Every production model entrypoint
-uses this composition root rather than constructing providers directly. The
-composition root registers both `llama` and `gpt2`.
+`create_model_factory()` composition function registers the Llama and GPT-2
+providers against their checked-in profile resolvers. Every production model
+entrypoint uses this composition root rather than constructing providers directly.
 
 `LlamaProvider` owns the Llama-specific Hugging Face construction:
 
@@ -97,6 +96,7 @@ tokenizer from their respective bundles, and comparison passes both bundles thro
 the model-independent `InferenceRunner`. Training wraps an IRM bundle in
 `CausalLMTrainingTask`. Explicit data preparation calls
 `ModelFactory.create_tokenizer()` and does not instantiate a language model.
+None of these orchestration components branches on `llama` or `gpt2`.
 
 ## Model-Independent Injection Contract
 

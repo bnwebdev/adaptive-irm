@@ -28,8 +28,9 @@ schema serves multiple entrypoints. Data preparation requires `data` and raises
 `ConfigurationError("Data preparation requires a data section")` when it is
 missing. Training requires `irm`, `data`, and `training` and names any missing
 section before construction. The minimal example is
-`configs/experiment.example.yaml`; a complete preparation and training example is
-`configs/training.example.yaml`.
+`configs/experiment.example.yaml`; a complete Llama preparation and training
+example is `configs/training.example.yaml`; and the complete GPT-2 workflow
+example is `configs/gpt2.example.yaml`.
 
 The older flat YAML file remains as historical experiment data, but supported
 entrypoints do not consume it. The obsolete flat configuration generators have
@@ -62,8 +63,9 @@ pretrained 768 hidden size, 12 layers, 12 attention heads, 1024 maximum position
 and 50,257-token vocabulary. A smaller experiment
 `maximum_sequence_length` remains an operational limit and does not reduce GPT-2's
 learned positional-embedding configuration. GPT-2 base bundles, IRM bundles, and
-tokenizer-only construction are supported. Checkpoint validation remains
-Llama-specific until the provider-neutral checkpoint task is completed.
+tokenizer-only construction are supported. Omitting the override selects the
+1024-token profile limit. The checked-in example uses 128 for practical training
+memory use.
 
 `ModelFactory` consumes `ModelSpec` and resolves the selected provider profile. It
 does not receive the experiment's data, training, inference, runtime, or output
@@ -91,4 +93,7 @@ model construction. Paths are converted to `pathlib.Path` without requiring
 them to exist, allowing configuration creation before artifacts are produced.
 
 No validated or legacy YAML field stores a Hugging Face credential. Factory-backed
-construction reads only the optional `HF_TOKEN` environment variable.
+construction reads only the optional `HF_TOKEN` environment variable. Llama
+profiles refer to gated models that require access; the public GPT-2 checkpoint
+normally does not require authentication. With no environment token, providers
+pass `None` and Hugging Face may use its saved login state.

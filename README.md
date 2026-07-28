@@ -4,10 +4,18 @@ The Injectable Realignment Model (IRM) is a trainable feed-forward network that
 modifies selected hidden states during a language-model forward pass. The base
 language-model parameters remain frozen during IRM training.
 
-The active runtime supports Llama 2 through provider-owned model profiles.
-`ModelFactory` constructs the Hugging Face tokenizer and either a base or
-IRM-enabled model bundle. IRM attachment uses provider-owned forward hooks; the
-repository does not maintain a copied Llama implementation.
+The active runtime supports Llama 2 and GPT-2 base through provider-owned model
+profiles. `ModelFactory` constructs the Hugging Face tokenizer and either a base
+or IRM-enabled model bundle. IRM attachment uses provider-owned forward hooks;
+the repository does not maintain copied model implementations.
+
+| Provider | Profiles | Default sequence limit | IRM registration and hook point |
+| --- | --- | --- | --- |
+| `llama` | `llama2_7b_chat`, `llama2_13b_chat` | 128 | `model.irm`; deltas enter before target `post_attention_layernorm` |
+| `gpt2` | `gpt2_base` | 1024 | `transformer.irm`; deltas enter before target `ln_2` |
+
+`model.maximum_sequence_length` may select a smaller operational limit. It does
+not resize pretrained positional embeddings and cannot exceed the profile limit.
 
 ## Quick Start
 
@@ -25,10 +33,10 @@ pip install -r requirements.txt
 
 ### 2. Authenticate with Hugging Face
 
-Request access to the selected gated Llama model, then either authenticate with
-the Hugging Face CLI or set `HF_TOKEN` in the shell that runs the project. The
-provider also uses an existing saved Hugging Face login when `HF_TOKEN` is absent.
-Do not put credentials in Python files, YAML, documentation, or Git.
+For Llama, request access to the selected gated model. Providers pass the optional
+`HF_TOKEN` environment variable to Hugging Face; when it is absent, Hugging Face
+may use an existing saved login. Public GPT-2 normally needs no credential. Do
+not put credentials in Python files, YAML, documentation, or Git.
 
 ### 3. Create an Experiment Configuration
 
@@ -64,7 +72,10 @@ output:
 
 The checked-in `configs/training.example.yaml` shows every common training
 setting. `configs/experiment.example.yaml` is a smaller setup and base-inference
-example.
+example. `configs/gpt2.example.yaml` is a complete GPT-2 setup, preparation,
+training, and inference example. Its 128-token operational limit reduces
+practical training memory use; omitting the field selects GPT-2's native
+1024-token profile limit without changing its learned position embeddings.
 
 Download the selected Hugging Face model and save its base state dictionary at
 `model.weights_path`:
@@ -131,10 +142,11 @@ Configuration is intentionally divided by responsibility:
 - Experiment configuration selects the provider and profile and owns IRM
   experiment choices plus data, training, inference, runtime, and output choices.
 - A provider profile owns model and tokenizer identifiers, architecture facts, and
-  provider-specific construction defaults. Llama profiles live in
-  `configs/model_profiles/llama.yaml`.
-- The environment owns credentials and secrets. The Llama provider reads only the
-  optional `HF_TOKEN` variable and the saved Hugging Face login.
+  provider-specific construction defaults. Profiles live in
+  `configs/model_profiles/llama.yaml` and `configs/model_profiles/gpt2.yaml`.
+- The environment owns credentials and secrets. Both providers read only the
+  optional `HF_TOKEN` variable and otherwise leave authentication to the saved
+  Hugging Face login state.
 
 `ModelFactory` receives the experiment's `ModelSpec` and, for an IRM bundle, its
 separate `IRMSpec`. Dataset, training, inference, runtime, and output settings do
@@ -148,6 +160,12 @@ profile. It has no IRM module or hooks and supports inference and evaluation onl
 An IRM bundle uses the same model profile and adds a provider-attached IRM plus
 its public `InjectionHandle`. It supports inference and IRM-only training; the
 base language-model parameters remain frozen.
+
+Llama registers its shared IRM at `model.model.irm`, which yields checkpoint keys
+beginning `model.irm.network.`. GPT-2 registers it at
+`model.transformer.irm`, which yields keys beginning
+`transformer.irm.network.`. `CheckpointIO` discovers this path through the
+registered injection module rather than branching on the provider name.
 
 ## Adding a Model Provider
 
@@ -183,6 +201,10 @@ def create_model_factory():
     registry.register(
         "llama",
         LlamaProvider(...),
+    )
+    registry.register(
+        "gpt2",
+        GPT2Provider(...),
     )
     registry.register(
         "new_model",

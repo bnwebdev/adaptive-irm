@@ -31,7 +31,8 @@ python3 src/injected_inference.py \
 At least one configured or command-line prompt is required. All modes load the
 validated `ExperimentConfig` and construct models and tokenizers only through the
 shared `ModelFactory`. The script contains orchestration and labeled printing; it
-does not import a concrete Llama model or tokenizer.
+does not import a concrete Llama or GPT-2 model or tokenizer. The same commands
+support `llama2_7b_chat`, `llama2_13b_chat`, and `gpt2_base`.
 
 Base mode creates a `ModelVariant.BASE` bundle and loads `model.weights_path` when
 that optional path is configured. IRM mode creates a `ModelVariant.IRM` bundle from
@@ -56,6 +57,9 @@ CPU.
 An exact-boundary request is valid. An overflow raises `ValueError` before
 generation and reports the prompt count, requested new-token count, total, and
 effective maximum. Inference never silently truncates or clamps these values.
+GPT-2 uses 1024 when `model.maximum_sequence_length` is omitted; the checked-in
+GPT-2 example selects 128, so its prompt and requested generation must fit within
+that smaller operational limit.
 
 Generation uses the validated `InferenceSpec` fields:
 

@@ -6,8 +6,10 @@ from unittest.mock import patch
 
 import pandas as pd
 
+import tokenize_data
 from configuration import ConfigurationError
 from configuration import DataSpec
+from configuration import ModelSpec
 from data_preparation import build_prepared_dataset_paths
 from data_preparation import DatasetPreparer
 from data_preparation import MissingPreparedDatasetError
@@ -171,6 +173,11 @@ class DataPreparationTest(unittest.TestCase):
         dataset_preparer_class,
     ):
         configuration = Mock()
+        configuration.model = ModelSpec(
+            provider="gpt2",
+            profile="gpt2_base",
+            maximum_sequence_length=128,
+        )
         configuration.data = DataSpec(
             directory=Path("datasets/example"),
             name="example",
@@ -213,6 +220,25 @@ class DataPreparationTest(unittest.TestCase):
             Path("experiment.yaml"),
         )
         self.assertTrue(arguments.force)
+
+    @patch("tokenize_data.prepare_data")
+    @patch("tokenize_data.parse_data_preparation_arguments")
+    def test_tokenize_data_entrypoint_forwards_gpt2_configuration(
+        self,
+        parse_arguments,
+        prepare_data_mock,
+    ):
+        parse_arguments.return_value = Mock(
+            configuration_path=Path("configs/gpt2.example.yaml"),
+            force=True,
+        )
+
+        tokenize_data.main()
+
+        prepare_data_mock.assert_called_once_with(
+            configuration_path=Path("configs/gpt2.example.yaml"),
+            force=True,
+        )
 
     def test_training_validation_reports_actionable_missing_paths(self):
         with TemporaryDirectory() as temporary_directory:

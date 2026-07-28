@@ -26,7 +26,8 @@ torch.save(
 It is not a complete Lightning training checkpoint. Authentication is read only
 from the `HF_TOKEN` environment variable by the selected provider. When the
 variable is absent, Hugging Face receives `None` and may use its saved login
-state.
+state. Llama checkpoints are gated and require model access; the public
+`openai-community/gpt2` checkpoint normally needs no credential.
 
 Training creates an IRM bundle and loads this base dictionary through
 `CheckpointIO` with:

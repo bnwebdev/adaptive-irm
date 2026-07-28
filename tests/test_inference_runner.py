@@ -214,7 +214,10 @@ class InferenceRunnerTest(unittest.TestCase):
         return SimpleNamespace(
             model=model,
             tokenizer=tokenizer,
-            profile=SimpleNamespace(name="same"),
+            profile=SimpleNamespace(
+                provider="gpt2",
+                name="gpt2_base",
+            ),
             variant=variant,
             maximum_sequence_length=9,
             injection=None,

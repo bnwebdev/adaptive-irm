@@ -27,9 +27,9 @@ separate, idempotent workflow documented in `docs/data_pipeline.md`.
 
 After validation, the runner seeds Lightning and its workers from `runtime.seed`,
 then creates an IRM `ModelBundle` through the public `ModelFactory`. Production
-training therefore has no concrete Llama or tokenizer imports and no direct access
-to `model.model.irm`. Provider-specific model construction and IRM hook attachment
-remain inside the selected provider.
+training therefore has no concrete Llama or GPT-2 imports and no direct access to
+`model.model.irm` or `model.transformer.irm`. Provider-specific model construction
+and IRM hook attachment remain inside the selected provider.
 
 ## Checkpoint Initialization
 
@@ -37,10 +37,11 @@ remain inside the selected provider.
 otherwise uses `model.weights_path`. `CheckpointIO` loads the selected state
 dictionary on CPU with `strict=False`.
 
-An IRM checkpoint must contain canonical `model.irm.*` state. When training starts
-from `model.weights_path`, the runner explicitly allows only the newly attached
-`model.irm.*` keys to remain missing. Inference retains strict IRM-state validation.
-Other missing or unexpected checkpoint keys still fail.
+An IRM checkpoint must contain state beneath the attached module's discovered
+canonical prefix: `model.irm.*` for Llama or `transformer.irm.*` for GPT-2. When
+training starts from `model.weights_path`, the runner explicitly allows only the
+newly attached canonical IRM keys to remain missing. Inference retains strict
+IRM-state validation. Other missing or unexpected checkpoint keys still fail.
 
 ## Data Module and Training Task
 

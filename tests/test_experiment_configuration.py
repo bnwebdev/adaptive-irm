@@ -62,6 +62,22 @@ class ExperimentConfigurationTest(unittest.TestCase):
         self.assertIsNone(configuration.irm)
         self.assertIsNone(configuration.training)
 
+    def test_gpt2_example_loads_as_complete_workflow_configuration(self):
+        configuration = load_experiment_config(
+            Path("configs/gpt2.example.yaml")
+        )
+
+        self.assertEqual(configuration.model.provider, "gpt2")
+        self.assertEqual(configuration.model.profile, "gpt2_base")
+        self.assertEqual(
+            configuration.model.maximum_sequence_length,
+            128,
+        )
+        self.assertEqual(configuration.irm.target_layers, (1,))
+        self.assertEqual(configuration.data.name, "example")
+        self.assertIsNotNone(configuration.training)
+        self.assertEqual(configuration.inference.max_new_tokens, 64)
+
     def test_all_sections_load_into_immutable_configuration(self):
         configuration = self.write_and_load(self.configuration)
 

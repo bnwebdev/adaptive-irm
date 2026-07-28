@@ -62,7 +62,10 @@ path.
 
 `src/lightning/data_set.py:DataSet` reads a pickle and assumes the token list is the
 second DataFrame column (`iloc[1]`). The maximum sequence length is provided
-explicitly from the resolved model profile; current Llama profiles use 128.
+explicitly from the model bundle. Current Llama profiles use 128. GPT-2 defaults
+to its 1024-token profile limit, while `configs/gpt2.example.yaml` selects 128 to
+reduce practical training memory use. The override affects truncation and padding
+but does not resize GPT-2's pretrained position embeddings.
 
 For a token list no longer than the maximum, the implementation appends EOS and
 returns the original-length prefix as `input_ids` and the one-position-shifted

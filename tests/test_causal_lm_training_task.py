@@ -5,12 +5,15 @@ from unittest.mock import Mock
 from unittest.mock import patch
 
 import torch
+from transformers import GPT2Config
+from transformers import GPT2LMHeadModel
 from transformers import LlamaConfig
 from transformers import LlamaForCausalLM
 
 from configuration import IRMSpec
 from configuration import OutputSpec
 from configuration import TrainingSpec
+from model_factory import GPT2Provider
 from model_factory import LlamaProvider
 from model_factory import ModelBundle
 from model_factory import ModelVariant
@@ -129,6 +132,90 @@ class CausalLMTrainingTaskTest(unittest.TestCase):
         self.assertEqual(
             schedulers[0].gamma,
             self.training_spec.learning_rate_gamma,
+        )
+
+    def test_gpt2_freeze_policy_and_optimizer_select_only_irm_parameters(
+        self,
+    ):
+        profile = ResolvedModelProfile(
+            provider="gpt2",
+            name="tiny",
+            model_id="unused",
+            tokenizer_id="unused",
+            architecture_overrides={
+                "hidden_size": 8,
+                "num_hidden_layers": 2,
+                "num_attention_heads": 2,
+                "max_position_embeddings": 16,
+                "vocab_size": 32,
+            },
+        )
+        model = GPT2LMHeadModel(
+            GPT2Config(
+                vocab_size=32,
+                n_positions=16,
+                n_embd=8,
+                n_layer=2,
+                n_head=2,
+            )
+        )
+        injection = GPT2Provider(Mock()).attach_irm(
+            model,
+            profile,
+            IRMSpec(
+                source_layer=0,
+                target_layers=(1,),
+                size_modifier=1,
+            ),
+        )
+        model_bundle = ModelBundle(
+            model=model,
+            tokenizer=self.tokenizer,
+            profile=profile,
+            variant=ModelVariant.IRM,
+            maximum_sequence_length=16,
+            injection=injection,
+        )
+
+        training_task = CausalLMTrainingTask(
+            model_bundle,
+            self.training_spec,
+        )
+        injection_parameter_identifiers = {
+            id(parameter)
+            for parameter in injection.parameters()
+        }
+        base_parameters = [
+            parameter
+            for parameter in model.parameters()
+            if id(parameter) not in injection_parameter_identifiers
+        ]
+        optimizers, _ = training_task.configure_optimizers()
+        optimizer_parameters = [
+            parameter
+            for parameter_group in optimizers[0].param_groups
+            for parameter in parameter_group["params"]
+        ]
+
+        self.assertTrue(base_parameters)
+        self.assertTrue(
+            all(
+                not parameter.requires_grad
+                for parameter in base_parameters
+            )
+        )
+        self.assertTrue(
+            all(
+                parameter.requires_grad
+                for parameter in injection.parameters()
+            )
+        )
+        self.assertEqual(
+            [id(parameter) for parameter in optimizer_parameters],
+            [
+                id(parameter)
+                for parameter in injection.parameters()
+            ],
         )
 
     def test_one_training_step_updates_only_injection_parameters(self):

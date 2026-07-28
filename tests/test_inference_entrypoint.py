@@ -156,13 +156,66 @@ class InferenceEntrypointTest(unittest.TestCase):
             2,
         )
 
+    @patch("injected_inference.torch.cuda.is_available")
+    @patch("injected_inference.InferenceRunner")
+    @patch("injected_inference.CheckpointIO")
+    @patch("injected_inference.create_model_factory")
+    @patch("injected_inference.load_experiment_config")
+    @patch("injected_inference.parse_inference_arguments")
+    def test_irm_mode_uses_gpt2_bundle_and_checkpoint(
+        self,
+        parse_arguments,
+        load_configuration,
+        create_factory,
+        checkpoint_io_class,
+        inference_runner_class,
+        cuda_available,
+    ):
+        configuration = self.create_configuration()
+        parse_arguments.return_value = argparse.Namespace(
+            configuration_path=Path("configs/gpt2.example.yaml"),
+            variant="irm",
+            prompts=None,
+        )
+        load_configuration.return_value = configuration
+        irm_bundle = Mock()
+        create_factory.return_value.create_bundle.return_value = (
+            irm_bundle
+        )
+        inference_runner_class.return_value.generate.return_value = [
+            GenerationResult(
+                ModelVariant.IRM,
+                "configured prompt",
+                "irm text",
+                [2],
+                {},
+            )
+        ]
+        cuda_available.return_value = False
+
+        output = io.StringIO()
+        with redirect_stdout(output):
+            injected_inference.main()
+
+        create_factory.return_value.create_bundle.assert_called_once_with(
+            configuration.model,
+            ModelVariant.IRM,
+            configuration.irm,
+        )
+        checkpoint_io_class.return_value.load.assert_called_once_with(
+            irm_bundle,
+            Path("irm.ckpt"),
+        )
+        self.assertIn("[irm] configured prompt", output.getvalue())
+
     @staticmethod
     def create_configuration():
         return SimpleNamespace(
             model=ModelSpec(
-                provider="llama",
-                profile="llama2_7b_chat",
+                provider="gpt2",
+                profile="gpt2_base",
                 weights_path=Path("base.ckpt"),
+                maximum_sequence_length=128,
             ),
             irm=IRMSpec(
                 source_layer=0,

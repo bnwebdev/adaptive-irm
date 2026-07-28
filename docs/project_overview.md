@@ -27,7 +27,8 @@ The supported commands accept explicit configuration paths and can run from the
 repository root. There is no `pyproject.toml`, package `setup.cfg`, dedicated test
 configuration, or build configuration. `src/setup.py` is a model-download script,
 not a Python package installer. Tracked `unittest` coverage under `tests/` validates
-the additive configuration, profiles, factory, and migrated base runtime paths.
+configuration, profiles, provider hooks, checkpoints, orchestration, inference,
+and IRM-only training for both supported providers without a Hub download.
 
 ## Repository Areas
 
@@ -87,7 +88,7 @@ A provider registry and model factory exist under `src/model_factory/`. The defa
 composition registers `llama` and `gpt2`; provider-specific profile resolution and
 Hugging Face construction stay behind the shared factory interface. Setup, data
 preparation, training, and all inference modes use that boundary. Data preparation
-is explicit and training only consumes its completed outputs. GPT-2 can construct
-tokenizer-only, base-bundle, and IRM-bundle paths. Its checkpoint-backed IRM
-training and inference workflows remain incomplete until checkpoint validation
-accepts the GPT-2 canonical `transformer.irm.*` state path.
+is explicit and training only consumes its completed outputs. Both providers
+support tokenizer-only construction, base and IRM bundles, full-state checkpoint
+loading, IRM-only training, and base, IRM, and comparison inference. The complete
+GPT-2 example is `configs/gpt2.example.yaml`.
