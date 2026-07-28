@@ -76,6 +76,9 @@ example. `configs/gpt2.example.yaml` is a complete GPT-2 setup, preparation,
 training, and inference example. Its 128-token operational limit reduces
 practical training memory use; omitting the field selects GPT-2's native
 1024-token profile limit without changing its learned position embeddings.
+For a paper-informed, all-layer GPT-2 alignment run, use
+`configs/gpt2_anger_60k_all_layers.yaml` and follow
+`docs/gpt2_anger_experiment.md`.
 
 Download the selected Hugging Face model and save its base state dictionary at
 `model.weights_path`:

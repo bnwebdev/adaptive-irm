@@ -78,6 +78,28 @@ class ExperimentConfigurationTest(unittest.TestCase):
         self.assertIsNotNone(configuration.training)
         self.assertEqual(configuration.inference.max_new_tokens, 64)
 
+    def test_gpt2_anger_experiment_loads_with_paper_informed_settings(self):
+        configuration = load_experiment_config(
+            Path("configs/gpt2_anger_60k_all_layers.yaml")
+        )
+
+        self.assertEqual(configuration.model.provider, "gpt2")
+        self.assertEqual(configuration.model.maximum_sequence_length, 128)
+        self.assertEqual(configuration.irm.source_layer, 0)
+        self.assertEqual(configuration.irm.target_layers, tuple(range(12)))
+        self.assertEqual(configuration.irm.size_modifier, 3)
+        self.assertEqual(configuration.data.name, "anger_60k")
+        self.assertEqual(configuration.data.batch_size, 2)
+        self.assertEqual(configuration.training.epochs, 15)
+        self.assertEqual(configuration.training.learning_rate, 1e-4)
+        self.assertEqual(configuration.training.learning_rate_gamma, 0.85)
+        self.assertEqual(
+            configuration.training.gradient_accumulation_steps,
+            4,
+        )
+        self.assertFalse(configuration.inference.do_sample)
+        self.assertEqual(configuration.runtime.seed, 42)
+
     def test_all_sections_load_into_immutable_configuration(self):
         configuration = self.write_and_load(self.configuration)
 

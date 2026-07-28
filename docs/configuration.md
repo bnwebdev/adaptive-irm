@@ -30,7 +30,11 @@ missing. Training requires `irm`, `data`, and `training` and names any missing
 section before construction. The minimal example is
 `configs/experiment.example.yaml`; a complete Llama preparation and training
 example is `configs/training.example.yaml`; and the complete GPT-2 workflow
-example is `configs/gpt2.example.yaml`.
+example is `configs/gpt2.example.yaml`. The paper-informed
+`configs/gpt2_anger_60k_all_layers.yaml` configuration uses the checked-in angry
+60k dataset and injects into every GPT-2 transformer block; its experimental
+rationale and evaluation procedure are documented in
+`docs/gpt2_anger_experiment.md`.
 
 The older flat YAML file remains as historical experiment data, but supported
 entrypoints do not consume it. The obsolete flat configuration generators have
