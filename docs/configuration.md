@@ -61,8 +61,9 @@ For the GPT-2 provider, use `model.provider: gpt2` and
 pretrained 768 hidden size, 12 layers, 12 attention heads, 1024 maximum positions,
 and 50,257-token vocabulary. A smaller experiment
 `maximum_sequence_length` remains an operational limit and does not reduce GPT-2's
-learned positional-embedding configuration. GPT-2 base bundles and tokenizer-only
-construction are currently supported; GPT-2 IRM attachment is deferred.
+learned positional-embedding configuration. GPT-2 base bundles, IRM bundles, and
+tokenizer-only construction are supported. Checkpoint validation remains
+Llama-specific until the provider-neutral checkpoint task is completed.
 
 `ModelFactory` consumes `ModelSpec` and resolves the selected provider profile. It
 does not receive the experiment's data, training, inference, runtime, or output

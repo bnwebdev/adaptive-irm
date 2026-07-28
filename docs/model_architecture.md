@@ -73,13 +73,14 @@ composition root registers both `llama` and `gpt2`.
   of leaving padding undefined;
 - base-model construction loads `AutoConfig`, applies the checked-in GPT-2
   architecture overrides, and passes it to `AutoModelForCausalLM`; and
+- IRM attachment validates the configured source and target layer indices,
+  registers one `FeedForwardIRM` at `model.transformer.irm`, and installs
+  GPT-2-specific forward hooks; and
 - authentication follows the same optional `HF_TOKEN` behavior as Llama.
 
-GPT-2 IRM attachment is not implemented in the current task. Requesting an IRM
-bundle from `GPT2Provider` raises
-`NotImplementedError("GPT-2 IRM attachment is not implemented")`. Base bundles
-and tokenizer-only construction are supported without GPT-2 internal layer paths
-entering the generic factory.
+GPT-2 internal layer paths remain inside `GPT2Provider` and
+`GPT2InjectionController`; the generic factory and injection contracts do not
+refer to `model.transformer.h`, `attn`, or `ln_2`.
 
 `ModelFactory.create_tokenizer()` resolves and creates only a tokenizer. Base bundle
 creation returns a `ModelBundle` containing the model, tokenizer, resolved profile,
@@ -182,6 +183,40 @@ Base bundles do not create `model.model.irm` or install these hooks. Disabling a
 bundle through its handle preserves delta computation and diagnostics but returns the
 exact target hidden-state tensors unchanged. With identical model weights and
 evaluation settings, its logits therefore match those from a base bundle.
+
+## GPT-2 Hook Attachment
+
+`GPT2InjectionController` gives GPT-2 the same model-independent injection
+contract while using the residual points exposed by Hugging Face GPT-2 blocks.
+Attachment performs these steps:
+
+```text
+validate source and target indices against model.transformer.h
+  -> register FeedForwardIRM at model.transformer.irm
+  -> reset cached residual and deltas before each causal-model forward
+  -> capture the source GPT2Block input residual
+  -> observe the source attention output
+  -> compute deltas from source residual + attention output
+  -> apply each selected delta before its target ln_2
+```
+
+The source layer may also be a target because its attention hook computes deltas
+before that block reaches `ln_2`. A target earlier than the source raises before
+using stale state: the model-level pre-hook clears the previous forward's cached
+deltas first. This reset also applies to every incremental forward issued by
+`generate(..., use_cache=True)`.
+
+An empty target list or an index outside `[0, number_of_layers)` raises
+`ValueError`. The controller raises
+`RuntimeError("GPT-2 source residual was not captured")` if its attention hook
+runs without the source block pre-hook. Hook detachment is idempotent.
+
+GPT-2 base bundles do not create `model.transformer.irm` or install hooks.
+Disabling an attached GPT-2 IRM preserves delta computation but returns each
+target residual unchanged, producing logits exactly equal to an identically
+initialized base model in evaluation mode. Newly attached state uses canonical
+keys beginning with `transformer.irm.network.`. Checkpoint validation for that
+provider-specific prefix is deferred to the next task.
 
 ## Activation and Logging
 

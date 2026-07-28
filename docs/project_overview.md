@@ -6,10 +6,9 @@ This repository contains an Injectable Realignment Model (IRM) training and
 inference workflow. The active entrypoints construct models with Hugging Face
 classes through `ModelFactory`. Llama 2 has provider-owned 7B and 13B chat profiles
 with base and IRM support. GPT-2 base has a provider-owned
-`openai-community/gpt2` profile with base-model and tokenizer construction; GPT-2
-IRM attachment is not yet supported. The obsolete copied Llama implementations
-have been removed; provider-owned hooks attach the Llama IRM to the Hugging Face
-model.
+`openai-community/gpt2` profile with base-model, tokenizer, and IRM construction.
+The obsolete copied Llama implementations have been removed; provider-owned hooks
+attach each IRM to its Hugging Face model.
 
 Production setup, explicit data preparation, training, and inference use the
 Hugging Face tokenizer resolved by the selected provider profile. The local
@@ -88,6 +87,7 @@ A provider registry and model factory exist under `src/model_factory/`. The defa
 composition registers `llama` and `gpt2`; provider-specific profile resolution and
 Hugging Face construction stay behind the shared factory interface. Setup, data
 preparation, training, and all inference modes use that boundary. Data preparation
-is explicit and training only consumes its completed outputs. GPT-2 can currently
-use tokenizer-only and base-bundle paths; its IRM training and inference paths
-remain unavailable until provider-owned attachment is implemented.
+is explicit and training only consumes its completed outputs. GPT-2 can construct
+tokenizer-only, base-bundle, and IRM-bundle paths. Its checkpoint-backed IRM
+training and inference workflows remain incomplete until checkpoint validation
+accepts the GPT-2 canonical `transformer.irm.*` state path.
