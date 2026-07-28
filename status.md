@@ -20,7 +20,7 @@
    - Task 0: Add the effective sequence-length contract [DONE]
    - Task 1: Add GPT-2 profile and base provider [DONE]
    - Task 2: Attach the IRM to GPT-2 [DONE]
-   - Task 3: Make checkpoint validation provider-neutral [TODO]
+   - Task 3: Make checkpoint validation provider-neutral [DONE]
    - Task 4: Complete GPT-2 end-to-end integration [TODO]
 
 ## Actual In-Progress Task

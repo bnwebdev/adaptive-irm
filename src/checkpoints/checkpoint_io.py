@@ -2,6 +2,9 @@ from pathlib import Path
 
 import torch
 
+from checkpoints.find_injection_state_key_prefix import (
+    find_injection_state_key_prefix,
+)
 from checkpoints.validate_checkpoint_for_variant import (
     validate_checkpoint_for_variant,
 )
@@ -26,11 +29,17 @@ class CheckpointIO:
             "state_dict",
             checkpoint,
         )
+        injection_state_key_prefix = (
+            find_injection_state_key_prefix(model_bundle)
+        )
 
         validate_checkpoint_for_variant(
             state_dictionary,
             model_bundle.variant,
-            allow_base_checkpoint_for_irm,
+            injection_state_key_prefix,
+            allow_base_checkpoint_for_irm=(
+                allow_base_checkpoint_for_irm
+            ),
         )
 
         missing_keys, unexpected_keys = (
@@ -44,7 +53,10 @@ class CheckpointIO:
             model_bundle.variant,
             missing_keys,
             unexpected_keys,
-            allow_base_checkpoint_for_irm,
+            injection_state_key_prefix,
+            allow_base_checkpoint_for_irm=(
+                allow_base_checkpoint_for_irm
+            ),
         )
 
     def save(

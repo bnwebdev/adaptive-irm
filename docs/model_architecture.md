@@ -215,8 +215,13 @@ GPT-2 base bundles do not create `model.transformer.irm` or install hooks.
 Disabling an attached GPT-2 IRM preserves delta computation but returns each
 target residual unchanged, producing logits exactly equal to an identically
 initialized base model in evaluation mode. Newly attached state uses canonical
-keys beginning with `transformer.irm.network.`. Checkpoint validation for that
-provider-specific prefix is deferred to the next task.
+keys beginning with `transformer.irm.network.`.
+
+Checkpoint loading remains model-independent: it locates the injection handle's
+module by identity among the language model's registered modules and derives
+`transformer.irm.` from that location. The same mechanism derives `model.irm.`
+for Llama. Generic checkpoint code therefore does not branch on provider names
+or depend on either provider's decoder-layer layout.
 
 ## Activation and Logging
 

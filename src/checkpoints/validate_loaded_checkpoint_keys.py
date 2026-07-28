@@ -1,7 +1,8 @@
 from collections.abc import Collection
 
 from checkpoints.checkpoint_constants import (
-    IRM_STATE_KEY_PREFIX,
+    INJECTION_HANDLE_REQUIRED_ERROR,
+    LEGACY_LAYER_IRM_KEY_PREFIX,
     LEGACY_LAYER_IRM_KEY_SEGMENT,
 )
 from model_factory import ModelVariant
@@ -11,8 +12,15 @@ def validate_loaded_checkpoint_keys(
     variant: ModelVariant,
     missing_keys: Collection[str],
     unexpected_keys: Collection[str],
+    injection_state_key_prefix: str | None,
     allow_base_checkpoint_for_irm: bool = False,
 ) -> None:
+    if (
+        variant == ModelVariant.IRM
+        and injection_state_key_prefix is None
+    ):
+        raise ValueError(INJECTION_HANDLE_REQUIRED_ERROR)
+
     invalid_missing_keys = set(missing_keys)
     if (
         variant == ModelVariant.IRM
@@ -21,7 +29,9 @@ def validate_loaded_checkpoint_keys(
         invalid_missing_keys = {
             state_key
             for state_key in missing_keys
-            if not state_key.startswith(IRM_STATE_KEY_PREFIX)
+            if not state_key.startswith(
+                injection_state_key_prefix
+            )
         }
 
     allowed_unexpected_keys = set()
@@ -29,7 +39,9 @@ def validate_loaded_checkpoint_keys(
         allowed_unexpected_keys = {
             state_key
             for state_key in unexpected_keys
-            if state_key.startswith("model.layers.")
+            if state_key.startswith(
+                LEGACY_LAYER_IRM_KEY_PREFIX
+            )
             and LEGACY_LAYER_IRM_KEY_SEGMENT in state_key
         }
 

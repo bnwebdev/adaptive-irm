@@ -24,8 +24,9 @@ torch.save(
 ```
 
 It is not a complete Lightning training checkpoint. Authentication is read only
-from the `HF_TOKEN` environment variable by the Llama provider. When the variable
-is absent, Hugging Face receives `None` and may use its saved login state.
+from the `HF_TOKEN` environment variable by the selected provider. When the
+variable is absent, Hugging Face receives `None` and may use its saved login
+state.
 
 Training creates an IRM bundle and loads this base dictionary through
 `CheckpointIO` with:
@@ -38,9 +39,10 @@ model_bundle.model.load_state_dict(
 ```
 
 For this training initialization case, validation permits only canonical
-`model.irm.*` keys to remain at initialization. Other missing or unexpected entries
-raise. IRM inference does not enable this exception and still requires canonical
-IRM state in its checkpoint.
+keys beneath the attached injection module to remain at initialization:
+`model.irm.*` for Llama or `transformer.irm.*` for GPT-2. Other missing or
+unexpected entries raise. IRM inference does not enable this exception and still
+requires state beneath the attached module's canonical prefix.
 
 ## Trained Injected Checkpoint
 
@@ -58,10 +60,11 @@ state. Freezing the base model prevents its update but does not omit its weights
 the checkpoint.
 
 Factory-backed training checkpoints identify canonical IRM parameters with keys
-beginning with:
+whose prefix depends on the provider's registration location:
 
 ```text
-model.irm.network.
+Llama: model.irm.network.
+GPT-2: transformer.irm.network.
 ```
 
 The sequential network's parameterized layers are indices `0`, `2`, `4`, `6`, and
@@ -70,25 +73,32 @@ expose aliased paths beginning `model.layers.<layer>.irm.network.`. Consumers
 should not infer an IRM-only file format from either prefix; current checkpoints
 contain the full model.
 
-`FeedForwardIRM` translates the previous `basic_forward` key segment to `network`
-during state loading. Existing injected checkpoints using canonical or aliased
-`basic_forward` paths therefore remain loadable even though newly saved state
-dictionaries use the clearer `network` name.
+`FeedForwardIRM` translates the previous `basic_forward` key segment to
+`network` during state loading. Existing injected checkpoints using a
+provider's canonical prefix or Llama's aliased `basic_forward` paths therefore
+remain loadable even though newly saved state dictionaries use the clearer
+`network` name.
 
 ## Factory IRM State
 
-The factory IRM path attaches one `FeedForwardIRM` to the ordinary
-Hugging Face Llama model at `model.model.irm`. This placement preserves canonical
+The factory IRM path attaches one `FeedForwardIRM` to the ordinary Hugging Face
+language model. Llama registers it at `model.model.irm`, preserving canonical
 state-dictionary keys beginning with:
 
 ```text
 model.irm.network.
 ```
 
-Unlike the legacy copied decoder, provider hooks reference the shared module without
-registering it beneath each decoder layer. A newly created factory IRM state
-dictionary therefore has no `model.layers.<layer>.irm.*` aliases. Base bundles have
-neither IRM keys nor injection hooks.
+GPT-2 registers the module at `model.transformer.irm`, producing:
+
+```text
+transformer.irm.network.
+```
+
+Unlike the legacy copied decoder, provider hooks reference the shared module
+without registering it beneath each decoder layer. A newly created factory IRM
+state dictionary therefore has no `model.layers.<layer>.irm.*` aliases. Base
+bundles have neither IRM keys nor injection hooks.
 
 Production IRM inference and training both use this factory-created bundle.
 
@@ -108,12 +118,21 @@ Loading accepts either that wrapper or a plain state dictionary and always maps
 storage to CPU. It uses `strict=False` to collect diagnostics, then raises when the
 resolved model has missing or invalid unexpected keys. IRM loading permits only the
 legacy extra aliases under `model.layers.<layer>.irm.*`; provider-backed inference
-uses the canonical `model.irm.*` registration.
+uses the canonical registration discovered from the attached module.
 
-Variant validation prevents a base bundle from loading canonical IRM state. IRM
-inference requires at least one key beginning with `model.irm.` before model
-loading. Training may explicitly initialize an IRM bundle from
-`model.weights_path`; only attached IRM keys may be absent in that case.
+`CheckpointIO` finds the injection state prefix by locating
+`ModelBundle.injection.module` by identity in the language model's registered
+modules. It does not infer the prefix from the provider name or from decoder
+layer paths. An IRM bundle fails validation if it has no injection handle, if
+the handle's module is unregistered, or if a normal IRM checkpoint has no state
+beneath the resolved prefix.
+
+Variant validation prevents a base bundle from loading any state key with an
+exact `irm` path segment. Training may explicitly initialize an IRM bundle from
+`model.weights_path`; only keys beneath that bundle's resolved injection prefix
+may be absent in that case. Normal IRM loading rejects every missing canonical
+key. Legacy Llama aliases under `model.layers.<layer>.irm.*` remain the only
+allowed unexpected keys.
 
 During inference, base mode loads `model.weights_path` when supplied. IRM and compare
 modes require and load `irm.checkpoint_path`. The current files remain full model
