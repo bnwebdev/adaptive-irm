@@ -22,8 +22,8 @@
    - Task 2: Attach the IRM to GPT-2 [DONE]
    - Task 3: Make checkpoint validation provider-neutral [DONE]
    - Task 4: Complete GPT-2 end-to-end integration [DONE]
-3. GPT-2 Anger Experiment Run [TODO]
-   - Task 0: Prepare GPT-2 assets and anger dataset [TODO]
+3. GPT-2 Anger Experiment Run [IN PROGRESS]
+   - Task 0: Prepare GPT-2 assets and anger dataset [DONE]
    - Task 1: Train the GPT-2 anger IRM [TODO]
    - Task 2: Compare GPT-2 base and IRM inference [TODO]
 

@@ -33,7 +33,7 @@ This task prepares and verifies those prerequisites without starting training.
 ## Detailed Implementation Description
 
 First load the experiment configuration and validate the raw CSV before
-downloading or writing model artifacts. Confirm that the source has 60,276 rows,
+downloading or writing model artifacts. Confirm that the source has 60,001 rows,
 contains the required non-empty `text` column, and is the path selected by the
 configuration.
 
@@ -52,12 +52,12 @@ Run preparation through the supported entrypoint:
 python src/tokenize_data.py configs/gpt2_anger_60k_all_layers.yaml
 ```
 
-The seed-42 split of 60,276 rows is expected to produce:
+The seed-42 split of 60,001 rows is expected to produce:
 
 ```text
-train:      54,248
-validation:  3,014
-test:        3,014
+train:      53,999
+validation:  3,001
+test:        3,001
 ```
 
 Inspect all three pickle files. Each must contain the expected `Index` and
@@ -104,12 +104,12 @@ No new production interface is introduced by this task.
 
 1. Load `configs/gpt2_anger_60k_all_layers.yaml` through
    `load_experiment_config`.
-2. Validate the raw CSV schema, non-empty text values, and 60,276-row count.
+2. Validate the raw CSV schema, non-empty text values, and 60,001-row count.
 3. Create or validate `default_checkpoints/gpt2.ckpt` by loading it into a GPT-2
    base bundle through `CheckpointIO`.
 4. Run the supported tokenization command.
 5. Verify the three prepared paths exist.
-6. Verify row counts of 54,248, 3,014, and 3,014.
+6. Verify row counts of 53,999, 3,001, and 3,001.
 7. Verify columns, integer token lists, disjoint indices, and full index
    coverage.
 8. Update `docs/gpt2_anger_experiment.md` with the actual preparation evidence.

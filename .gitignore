@@ -12,3 +12,5 @@ test/
 *.iml
 # No virtual environment
 .venv
+datasets/
+*.ckpt

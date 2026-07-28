@@ -83,3 +83,35 @@ The current data pipeline also applies a dataset label shift before the Hugging
 Face causal-language-model loss applies its own shift, and padding labels are
 not ignored. These known implementation details can affect loss and generation
 quality and should be resolved before treating results as publication-grade.
+
+## Run Results
+
+### Task 0: Base Checkpoint and Prepared Dataset
+
+Preparation completed on July 28, 2026 with:
+
+```bash
+python src/setup.py configs/gpt2_anger_60k_all_layers.yaml
+python src/tokenize_data.py configs/gpt2_anger_60k_all_layers.yaml
+```
+
+The setup command saved the public `openai-community/gpt2` state dictionary at
+`default_checkpoints/gpt2.ckpt`. Loading that file through `CheckpointIO` into a
+factory-created GPT-2 base bundle succeeded. The bundle contains 124,439,808
+parameters.
+
+The CSV has 60,276 physical lines because quoted text fields can contain
+newlines. The production pandas loader parses 60,001 data rows, with source
+indices `0` through `60000` and no empty `text` values. Seed-42 preparation
+created:
+
+| Split | Prepared path | Rows |
+| --- | --- | ---: |
+| Train | `datasets/anger_QA_7b_60k/tokenized/anger_60k_train.pkl` | 53,999 |
+| Validation | `datasets/anger_QA_7b_60k/tokenized/anger_60k_val.pkl` | 3,001 |
+| Test | `datasets/anger_QA_7b_60k/tokenized/anger_60k_test.pkl` | 3,001 |
+
+All three frames contain exactly the `Index` and `Tokenized_Data` columns.
+Every tokenized value is a list of integer token identifiers. The split index
+sets are pairwise disjoint, and their union covers all 60,001 parsed source
+rows exactly once.
