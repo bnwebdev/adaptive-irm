@@ -45,6 +45,17 @@ class InferenceRunner:
                 prompt,
                 return_tensors="pt",
             ).to(device)
+            prompt_token_count = tokenized_prompt["input_ids"].shape[-1]
+            requested_total = (
+                prompt_token_count + inference_spec.max_new_tokens
+            )
+            if requested_total > model_bundle.maximum_sequence_length:
+                raise ValueError(
+                    f"Inference prompt has {prompt_token_count} tokens and "
+                    f"requests {inference_spec.max_new_tokens} new tokens, "
+                    f"for a total of {requested_total}; maximum sequence "
+                    f"length is {model_bundle.maximum_sequence_length}"
+                )
 
             with torch.no_grad():
                 generated_ids = model_bundle.model.generate(

@@ -79,7 +79,41 @@ class ModelFactoryTest(unittest.TestCase):
         self.assertIs(bundle.tokenizer, self.tokenizer)
         self.assertIs(bundle.profile, self.profile)
         self.assertEqual(bundle.variant, ModelVariant.BASE)
+        self.assertEqual(bundle.maximum_sequence_length, 32)
         self.assertIsNone(bundle.injection)
+
+    def test_bundle_honors_smaller_maximum_sequence_length(self):
+        model_spec = ModelSpec(
+            provider="fake",
+            profile="small",
+            maximum_sequence_length=16,
+        )
+
+        bundle = self.factory.create_bundle(
+            model_spec,
+            ModelVariant.BASE,
+        )
+
+        self.assertEqual(bundle.maximum_sequence_length, 16)
+
+    def test_excessive_maximum_sequence_length_is_rejected_before_construction(
+        self,
+    ):
+        model_spec = ModelSpec(
+            provider="fake",
+            profile="small",
+            maximum_sequence_length=33,
+        )
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Requested maximum sequence length 33 for profile 'small' "
+            "exceeds profile limit 32",
+        ):
+            self.factory.create_tokenizer(model_spec)
+
+        self.provider.create_tokenizer.assert_not_called()
+        self.provider.create_base_model.assert_not_called()
 
     def test_create_irm_bundle_uses_provider_attachment(self):
         irm_spec = IRMSpec(source_layer=0, target_layers=(1,))
@@ -101,6 +135,7 @@ class ModelFactoryTest(unittest.TestCase):
         self.assertIs(bundle.tokenizer, self.tokenizer)
         self.assertIs(bundle.profile, self.profile)
         self.assertEqual(bundle.variant, ModelVariant.IRM)
+        self.assertEqual(bundle.maximum_sequence_length, 32)
         self.assertIs(bundle.injection, injection)
 
     def test_create_irm_bundle_requires_specification(self):

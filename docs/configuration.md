@@ -38,11 +38,15 @@ been removed; new configurations should start from the validated examples.
 The model-factory input is deliberately limited to:
 
 ```text
-ModelSpec(provider, profile, weights_path)
+ModelSpec(provider, profile, weights_path, maximum_sequence_length)
 ```
 
-It contains no dataset, training, inference, runtime, or output fields. IRM
-attachment receives the separate `IRMSpec`.
+It contains no dataset, training, inference, runtime, or output fields.
+`maximum_sequence_length` is optional. When omitted or null, the selected
+profile's maximum position count becomes the effective sequence length. A
+positive integer may reduce that operational limit but cannot exceed the
+profile limit. The override never changes provider-owned architecture values or
+resizes positional embeddings. IRM attachment receives the separate `IRMSpec`.
 
 For the Llama provider, `model.profile` selects one of the entries in
 `configs/model_profiles/llama.yaml`. The available names are
@@ -69,10 +73,12 @@ experiment loader and model-profile resolver. It requires a mapping at the docum
 root and reports invalid YAML through `ConfigurationError`.
 
 The loader raises `configuration.ConfigurationError` while reading configuration
-when required sections are absent, model identity strings are empty, IRM layers are
-invalid, or numeric runtime/training constraints are invalid. Paths are converted to
-`pathlib.Path` without requiring them to exist, allowing configuration creation
-before artifacts are produced.
+when required sections are absent, model identity strings are empty, the model
+sequence override is not a positive non-boolean integer or null, IRM layers are
+invalid, or numeric runtime/training constraints are invalid. An override above
+the resolved profile limit is rejected by `ModelFactory` before tokenizer or
+model construction. Paths are converted to `pathlib.Path` without requiring
+them to exist, allowing configuration creation before artifacts are produced.
 
 No validated or legacy YAML field stores a Hugging Face credential. Factory-backed
 construction reads only the optional `HF_TOKEN` environment variable.

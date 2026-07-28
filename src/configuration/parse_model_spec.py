@@ -4,6 +4,7 @@ from typing import Any
 
 from configuration.configuration_error import ConfigurationError
 from configuration.configuration_keys import (
+    MAXIMUM_SEQUENCE_LENGTH,
     MODEL,
     PROFILE,
     PROVIDER,
@@ -33,8 +34,20 @@ def parse_model_spec(raw_model: Any) -> ModelSpec:
         )
 
     weights_path = Path(raw_weights_path) if raw_weights_path is not None else None
+
+    maximum_sequence_length = raw_model.get(MAXIMUM_SEQUENCE_LENGTH)
+    if maximum_sequence_length is not None and (
+        not isinstance(maximum_sequence_length, int)
+        or isinstance(maximum_sequence_length, bool)
+        or maximum_sequence_length <= 0
+    ):
+        raise ConfigurationError(
+            f"{MODEL}.{MAXIMUM_SEQUENCE_LENGTH} must be a positive integer or null"
+        )
+
     return ModelSpec(
         provider=provider.strip(),
         profile=profile.strip(),
         weights_path=weights_path,
+        maximum_sequence_length=maximum_sequence_length,
     )

@@ -48,8 +48,14 @@ CPU.
 
 1. moves the model and tokenized prompt to the selected device;
 2. calls the public tokenizer interface with `return_tensors="pt"`;
-3. runs `model.generate()` under `torch.no_grad()`; and
-4. decodes the first generated row with `skip_special_tokens=True`.
+3. verifies that prompt tokens plus `max_new_tokens` do not exceed the bundle's
+   effective sequence length;
+4. runs `model.generate()` under `torch.no_grad()`; and
+5. decodes the first generated row with `skip_special_tokens=True`.
+
+An exact-boundary request is valid. An overflow raises `ValueError` before
+generation and reports the prompt count, requested new-token count, total, and
+effective maximum. Inference never silently truncates or clamps these values.
 
 Generation uses the validated `InferenceSpec` fields:
 

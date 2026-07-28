@@ -50,15 +50,17 @@ Other missing or unexpected checkpoint keys still fail.
 DataModule(
     data_spec=configuration.data,
     tokenizer=model_bundle.tokenizer,
-    maximum_sequence_length=(
-        model_bundle.profile.maximum_sequence_length
-    ),
+    maximum_sequence_length=model_bundle.maximum_sequence_length,
 )
 ```
 
 It builds prepared paths from `DataSpec`, reads tokenizer special-token identifiers,
-and supplies dynamically padded `(input_ids, attention_mask, labels)` batches. It
-does not read YAML, a legacy `Struct`, or model architecture dictionaries.
+and supplies `(input_ids, attention_mask, labels)` batches truncated and padded
+to the bundle's effective sequence length. That length is the profile limit when
+`model.maximum_sequence_length` is omitted, or a validated smaller experiment
+override when configured. Tokenized preparation data remains unchanged, and the
+override does not resize model positional embeddings. `DataModule` does not read
+YAML, a legacy `Struct`, or model architecture dictionaries.
 
 `training.CausalLMTrainingTask` wraps the factory bundle. `IRMFreezePolicy` freezes
 the full language model and enables exactly the parameters exposed by the bundle's

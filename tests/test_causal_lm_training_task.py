@@ -79,6 +79,7 @@ class CausalLMTrainingTaskTest(unittest.TestCase):
             tokenizer=self.tokenizer,
             profile=self.profile,
             variant=variant,
+            maximum_sequence_length=16,
             injection=injection,
         )
 

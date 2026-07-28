@@ -88,6 +88,43 @@ class InferenceRunnerTest(unittest.TestCase):
             {"enabled": True},
         )
 
+    def test_generate_accepts_exact_maximum_sequence_length(self):
+        bundle = self.create_bundle(
+            ModelVariant.BASE,
+            "base text",
+        )
+        bundle.maximum_sequence_length = 9
+
+        InferenceRunner().generate(
+            bundle,
+            ("same prompt",),
+            self.inference_spec,
+            self.device,
+        )
+
+        bundle.model.generate.assert_called_once()
+
+    def test_generate_rejects_total_above_maximum_sequence_length(self):
+        bundle = self.create_bundle(
+            ModelVariant.BASE,
+            "base text",
+        )
+        bundle.maximum_sequence_length = 8
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Inference prompt has 2 tokens and requests 7 new tokens, "
+            "for a total of 9; maximum sequence length is 8",
+        ):
+            InferenceRunner().generate(
+                bundle,
+                ("same prompt",),
+                self.inference_spec,
+                self.device,
+            )
+
+        bundle.model.generate.assert_not_called()
+
     def test_compare_uses_identical_generation_arguments(self):
         base_bundle = self.create_bundle(
             ModelVariant.BASE,
@@ -179,6 +216,7 @@ class InferenceRunnerTest(unittest.TestCase):
             tokenizer=tokenizer,
             profile=SimpleNamespace(name="same"),
             variant=variant,
+            maximum_sequence_length=9,
             injection=None,
         )
 

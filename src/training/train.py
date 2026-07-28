@@ -53,9 +53,7 @@ def train(configuration_path: Path) -> None:
     data_module = DataModule(
         data_spec=configuration.data,
         tokenizer=model_bundle.tokenizer,
-        maximum_sequence_length=(
-            model_bundle.profile.maximum_sequence_length
-        ),
+        maximum_sequence_length=model_bundle.maximum_sequence_length,
     )
     training_task = CausalLMTrainingTask(
         model_bundle=model_bundle,

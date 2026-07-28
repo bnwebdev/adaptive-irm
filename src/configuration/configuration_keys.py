@@ -9,6 +9,7 @@ OUTPUT = "output"
 PROVIDER = "provider"
 PROFILE = "profile"
 WEIGHTS_PATH = "weights_path"
+MAXIMUM_SEQUENCE_LENGTH = "maximum_sequence_length"
 
 SOURCE_LAYER = "source_layer"
 TARGET_LAYERS = "target_layers"

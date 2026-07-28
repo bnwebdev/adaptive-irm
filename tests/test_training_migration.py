@@ -205,7 +205,7 @@ class TrainingMigrationTest(unittest.TestCase):
         load_configuration.return_value = configuration
         model_bundle = Mock()
         model_bundle.tokenizer = Mock()
-        model_bundle.profile.maximum_sequence_length = 128
+        model_bundle.maximum_sequence_length = 64
         factory = create_factory.return_value
         factory.create_bundle.return_value = model_bundle
         trainer = create_trainer_mock.return_value
@@ -227,6 +227,11 @@ class TrainingMigrationTest(unittest.TestCase):
         training_task_class.assert_called_once_with(
             model_bundle=model_bundle,
             training_spec=configuration.training,
+        )
+        data_module_class.assert_called_once_with(
+            data_spec=configuration.data,
+            tokenizer=model_bundle.tokenizer,
+            maximum_sequence_length=64,
         )
         trainer.fit.assert_called_once_with(
             training_task_class.return_value,

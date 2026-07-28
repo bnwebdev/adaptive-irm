@@ -13,4 +13,5 @@ class ModelBundle:
     tokenizer: PreTrainedTokenizerBase
     profile: ResolvedModelProfile
     variant: ModelVariant
+    maximum_sequence_length: int
     injection: "InjectionHandle | None" = None

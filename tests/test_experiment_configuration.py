@@ -57,6 +57,7 @@ class ExperimentConfigurationTest(unittest.TestCase):
 
         self.assertIsInstance(configuration, ExperimentConfig)
         self.assertEqual(configuration.model.provider, "llama")
+        self.assertIsNone(configuration.model.maximum_sequence_length)
         self.assertEqual(configuration.runtime.devices, 1)
         self.assertIsNone(configuration.irm)
         self.assertIsNone(configuration.training)
@@ -98,6 +99,31 @@ class ExperimentConfigurationTest(unittest.TestCase):
             configuration,
             r"model\.profile must be a non-empty string",
         )
+
+    def test_model_maximum_sequence_length_accepts_null_or_positive_integer(self):
+        for value in (None, 64):
+            with self.subTest(value=value):
+                configuration = copy.deepcopy(self.configuration)
+                configuration["model"]["maximum_sequence_length"] = value
+
+                loaded_configuration = self.write_and_load(configuration)
+
+                self.assertEqual(
+                    loaded_configuration.model.maximum_sequence_length,
+                    value,
+                )
+
+    def test_invalid_model_maximum_sequence_lengths_are_rejected(self):
+        for value in (0, -1, True, "128", 1.5):
+            with self.subTest(value=value):
+                configuration = copy.deepcopy(self.configuration)
+                configuration["model"]["maximum_sequence_length"] = value
+
+                self.assert_configuration_error(
+                    configuration,
+                    r"model\.maximum_sequence_length must be a positive "
+                    r"integer or null",
+                )
 
     def test_negative_source_layer_is_rejected(self):
         configuration = copy.deepcopy(self.configuration)

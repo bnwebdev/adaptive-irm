@@ -60,9 +60,12 @@ uses this composition root rather than constructing providers directly.
 
 `ModelFactory.create_tokenizer()` resolves and creates only a tokenizer. Base bundle
 creation returns a `ModelBundle` containing the model, tokenizer, resolved profile,
-and `ModelVariant.BASE`. IRM bundle creation requires a non-null `IRMSpec`, creates
-the same Hugging Face base model, delegates attachment to the selected provider, and
-returns `ModelVariant.IRM` with a non-null `InjectionHandle`.
+effective maximum sequence length, and `ModelVariant.BASE`. The effective length
+defaults to the profile's maximum position count and may be reduced by the
+experiment without modifying architecture overrides. IRM bundle creation requires
+a non-null `IRMSpec`, creates the same Hugging Face base model, delegates attachment
+to the selected provider, and returns `ModelVariant.IRM` with a non-null
+`InjectionHandle`.
 
 Setup, training, and all production inference modes use this boundary. Setup saves
 the factory model's state dictionary. Base and IRM inference consume the model and
