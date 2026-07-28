@@ -137,10 +137,11 @@ layer_deltas = raw_output.view(
 )
 ```
 
-For each decoder layer whose index occurs in `IRM_layers`, `apply()` selects the
-matching final-dimension slice and adds it to that layer's post-attention residual.
-The layer then applies post-attention normalization, the Llama MLP, and the MLP
-residual as usual. Applying an enabled IRM before `compute()`, selecting a
+For each decoder layer whose index occurs in `IRM_layers`, `apply_delta()`
+selects the matching final-dimension slice and adds it to that layer's
+post-attention residual. The layer then applies post-attention normalization,
+the Llama MLP, and the MLP residual as usual. Applying an enabled IRM before
+`compute()`, selecting a
 non-target layer, or applying a mismatched tensor shape raises a specific runtime
 error. A disabled IRM returns the exact input tensor unchanged.
 

@@ -134,8 +134,8 @@ class LlamaIRMAttachmentTest(unittest.TestCase):
 
         with patch.object(
             handle.module,
-            "apply",
-            wraps=handle.module.apply,
+            "apply_delta",
+            wraps=handle.module.apply_delta,
         ) as apply_delta:
             model(input_ids=torch.tensor([[1, 2, 3]]))
 

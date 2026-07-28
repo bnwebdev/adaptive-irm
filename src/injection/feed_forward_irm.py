@@ -51,7 +51,7 @@ class FeedForwardIRM(InjectionModule):
             len(self.target_layers),
         )
 
-    def apply(
+    def apply_delta(
         self,
         layer_index: int,
         hidden_states: torch.Tensor,

@@ -60,7 +60,7 @@ class GPT2InjectionController:
         ) -> tuple[Any, ...]:
             hidden_states = arguments[0]
             injected_hidden_states = (
-                self.injection_module.apply(
+                self.injection_module.apply_delta(
                     layer_index,
                     hidden_states,
                 )

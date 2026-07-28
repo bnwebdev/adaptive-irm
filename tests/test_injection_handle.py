@@ -16,12 +16,12 @@ class InjectionHandleTest(unittest.TestCase):
         )
         self.handle = InjectionHandle(self.module)
 
-    def test_compute_and_apply_preserve_expected_tensor_shapes(self):
+    def test_compute_and_apply_delta_preserve_expected_tensor_shapes(self):
         source_hidden_states = torch.randn(2, 5, 4)
         target_hidden_states = torch.randn(2, 5, 4)
 
         self.module.compute(source_hidden_states)
-        result = self.module.apply(3, target_hidden_states)
+        result = self.module.apply_delta(3, target_hidden_states)
 
         self.assertEqual(
             self.module.latest_deltas.shape,
@@ -37,16 +37,16 @@ class InjectionHandleTest(unittest.TestCase):
         hidden_states = torch.randn(2, 5, 4)
 
         self.handle.disable()
-        result = self.module.apply(1, hidden_states)
+        result = self.module.apply_delta(1, hidden_states)
 
         self.assertIs(result, hidden_states)
 
-    def test_apply_before_compute_raises_required_error(self):
+    def test_apply_delta_before_compute_raises_required_error(self):
         with self.assertRaisesRegex(
             RuntimeError,
             r"^IRM\.compute\(\) must run before a delta is applied$",
         ):
-            self.module.apply(1, torch.randn(2, 5, 4))
+            self.module.apply_delta(1, torch.randn(2, 5, 4))
 
     def test_clear_cached_deltas_removes_previous_forward_state(self):
         self.module.compute(torch.randn(2, 5, 4))
@@ -55,23 +55,32 @@ class InjectionHandleTest(unittest.TestCase):
 
         self.assertIsNone(self.module.latest_deltas)
 
-    def test_apply_rejects_non_target_layer(self):
+    def test_apply_delta_rejects_non_target_layer(self):
         self.module.compute(torch.randn(2, 5, 4))
 
         with self.assertRaisesRegex(
             ValueError,
             "^Layer 2 is not an IRM target layer$",
         ):
-            self.module.apply(2, torch.randn(2, 5, 4))
+            self.module.apply_delta(2, torch.randn(2, 5, 4))
 
-    def test_apply_rejects_hidden_state_shape_mismatch(self):
+    def test_apply_delta_rejects_hidden_state_shape_mismatch(self):
         self.module.compute(torch.randn(2, 5, 4))
 
         with self.assertRaisesRegex(
             RuntimeError,
             "^IRM delta shape does not match hidden-state shape$",
         ):
-            self.module.apply(1, torch.randn(1, 5, 4))
+            self.module.apply_delta(1, torch.randn(1, 5, 4))
+
+    def test_pytorch_module_apply_traversal_remains_available(self):
+        visited_modules = []
+
+        result = self.module.apply(visited_modules.append)
+
+        self.assertIs(result, self.module)
+        self.assertIn(self.module, visited_modules)
+        self.assertIn(self.module.network, visited_modules)
 
     def test_handle_parameters_are_exactly_module_parameters(self):
         self.assertEqual(
