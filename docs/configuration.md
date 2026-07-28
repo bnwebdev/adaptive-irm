@@ -21,6 +21,9 @@ configuration = load_experiment_config(
 `TrainingSpec`, `InferenceSpec`, `RuntimeSpec`, `OutputSpec`, and
 `ExperimentConfig` dataclasses. YAML lists for IRM target layers and inference
 prompts become tuples so collection contents are immutable as well.
+`RuntimeSpec` contains only the local trainer accelerator, device count, node
+count, and random seed. Cluster-environment selection is not part of the active
+runtime configuration.
 
 Only `model` and `output` are required while loading. `runtime` receives defaults
 when omitted; `irm`, `data`, `training`, and `inference` are optional because the

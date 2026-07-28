@@ -8,7 +8,6 @@ from configuration.configuration_keys import (
     NUMBER_OF_NODES,
     RUNTIME,
     SEED,
-    USE_SLURM,
 )
 from configuration.runtime_spec import RuntimeSpec
 
@@ -37,10 +36,6 @@ def parse_runtime_spec(raw_runtime: Any) -> RuntimeSpec:
             f"{RUNTIME}.{NUMBER_OF_NODES} must be a positive integer"
         )
 
-    use_slurm = raw_runtime.get(USE_SLURM, False)
-    if not isinstance(use_slurm, bool):
-        raise ConfigurationError(f"{RUNTIME}.{USE_SLURM} must be a boolean")
-
     seed = raw_runtime.get(SEED, 42)
     if not isinstance(seed, int) or isinstance(seed, bool):
         raise ConfigurationError(f"{RUNTIME}.{SEED} must be an integer")
@@ -49,6 +44,5 @@ def parse_runtime_spec(raw_runtime: Any) -> RuntimeSpec:
         accelerator=accelerator.strip(),
         devices=devices,
         number_of_nodes=number_of_nodes,
-        use_slurm=use_slurm,
         seed=seed,
     )

@@ -42,7 +42,6 @@ PROMPTS = "prompts"
 ACCELERATOR = "accelerator"
 DEVICES = "devices"
 NUMBER_OF_NODES = "number_of_nodes"
-USE_SLURM = "use_slurm"
 SEED = "seed"
 
 ROOT_DIRECTORY = "root_directory"

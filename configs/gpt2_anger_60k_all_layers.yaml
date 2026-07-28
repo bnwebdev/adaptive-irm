@@ -52,7 +52,6 @@ runtime:
   accelerator: auto
   devices: 1
   number_of_nodes: 1
-  use_slurm: false
   seed: 42
 
 output:
