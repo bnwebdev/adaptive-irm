@@ -16,6 +16,12 @@
    - Task 10: Use ModelFactory tokenizer for data preparation [DONE]
    - Task 11: Remove inactive legacy model implementations [DONE]
    - Task 12: Explain model providers and migration workflow [DONE]
+2. GPT-2 IRM Support [TODO]
+   - Task 0: Add the effective sequence-length contract [TODO]
+   - Task 1: Add GPT-2 profile and base provider [TODO]
+   - Task 2: Attach the IRM to GPT-2 [TODO]
+   - Task 3: Make checkpoint validation provider-neutral [TODO]
+   - Task 4: Complete GPT-2 end-to-end integration [TODO]
 
 ## Actual In-Progress Task
 
