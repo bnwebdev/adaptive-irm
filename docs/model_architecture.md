@@ -11,11 +11,12 @@ Lightning training code.
 `IRMSpec.regularize_loss` remains in the validated configuration for compatibility,
 no additional legacy L1 term is applied.
 
-## Llama Profile Resolution
+## Model Profile Resolution
 
-`src/model_profiles/` now isolates provider-owned Llama identity and architecture
+`src/model_profiles/` isolates provider-owned model identity and architecture
 facts from experiment choices. `LlamaProfileResolver` reads
-`configs/model_profiles/llama.yaml` and returns an immutable
+`configs/model_profiles/llama.yaml`, while `GPT2ProfileResolver` reads
+`configs/model_profiles/gpt2.yaml`. Each returns an immutable
 `ResolvedModelProfile` containing:
 
 - provider and profile names;
@@ -23,12 +24,16 @@ facts from experiment choices. `LlamaProfileResolver` reads
 - architecture overrides for model construction.
 
 The resolved profile exposes `hidden_size`, `number_of_hidden_layers`, and
-`maximum_sequence_length` as named properties. The checked-in 7B and 13B chat
-profiles retain the architecture values used by the project, including the existing
-128-token maximum sequence length.
+`maximum_sequence_length` as named properties. The checked-in Llama 7B and 13B
+chat profiles retain the architecture values used by the project, including the
+existing 128-token maximum sequence length. The `gpt2_base` profile identifies
+`openai-community/gpt2` and preserves its pretrained architecture: hidden size
+768, 12 hidden layers, 12 attention heads, 1024 maximum positions, and a
+50,257-token vocabulary.
 
-An unknown name raises `UnknownModelProfileError` and lists the available profile
-names. Experiment configuration does not carry a model architecture dictionary.
+An unknown name raises `UnknownModelProfileError`, identifies the selected model
+family, and lists that provider's available profile names. Experiment configuration
+does not carry a model architecture dictionary.
 
 ## Provider and Factory Boundary
 
@@ -42,7 +47,8 @@ rejects duplicate names with `DuplicateProviderError`, while lookup rejects unkn
 names with `UnknownProviderError` and reports the sorted available names. The shared
 `create_model_factory()` composition function registers the Llama provider
 against the checked-in Llama profile resolver. Every production model entrypoint
-uses this composition root rather than constructing providers directly.
+uses this composition root rather than constructing providers directly. The
+composition root registers both `llama` and `gpt2`.
 
 `LlamaProvider` owns the Llama-specific Hugging Face construction:
 
@@ -57,6 +63,23 @@ uses this composition root rather than constructing providers directly.
   hooks; and
 - Hugging Face authentication is read from `HF_TOKEN`, with an absent value passed
   as `None` so the Hugging Face saved login state remains available.
+
+`GPT2Provider` owns GPT-2 base construction through the same provider contract:
+
+- profile resolution delegates to `GPT2ProfileResolver`;
+- tokenizer construction selects the fast Hugging Face tokenizer and assigns EOS
+  as padding only when no padding token exists;
+- a tokenizer with neither padding nor a usable EOS identifier is rejected instead
+  of leaving padding undefined;
+- base-model construction loads `AutoConfig`, applies the checked-in GPT-2
+  architecture overrides, and passes it to `AutoModelForCausalLM`; and
+- authentication follows the same optional `HF_TOKEN` behavior as Llama.
+
+GPT-2 IRM attachment is not implemented in the current task. Requesting an IRM
+bundle from `GPT2Provider` raises
+`NotImplementedError("GPT-2 IRM attachment is not implemented")`. Base bundles
+and tokenizer-only construction are supported without GPT-2 internal layer paths
+entering the generic factory.
 
 `ModelFactory.create_tokenizer()` resolves and creates only a tokenizer. Base bundle
 creation returns a `ModelBundle` containing the model, tokenizer, resolved profile,

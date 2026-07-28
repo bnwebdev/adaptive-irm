@@ -1,1 +1,2 @@
+GPT2_PROVIDER = "gpt2"
 LLAMA_PROVIDER = "llama"
