@@ -32,6 +32,26 @@ Add `signal_dimension: int = 0` to `IRMSpec` and parse
 `data.signal_columns` as a list of non-empty, unique strings while preserving
 order.
 
+Add an immutable `SignalStratificationSpec` with one user-facing field:
+
+```python
+@dataclass(frozen=True)
+class SignalStratificationSpec:
+    enabled: bool = False
+```
+
+Parse it from:
+
+```yaml
+data:
+  signal_stratification:
+    enabled: true
+```
+
+Omission must preserve the current random splitting behavior. Do not expose
+severity boundaries, bin counts, active-count rules, or algorithm-specific
+options in experiment YAML.
+
 Introduce one focused utility that normalizes and validates a sequence of signal
 values:
 
@@ -79,6 +99,7 @@ if irm is absent:
     adaptive data columns and adaptive inference requests are invalid
 if irm.signal_dimension == 0:
     data.signal_columns must be empty
+    signal stratification must be disabled
     every request signal tuple must be empty
 if irm.signal_dimension > 0:
     when data is present, len(data.signal_columns) must equal the dimension
@@ -93,6 +114,9 @@ the existing prompt-only behavior.
 - Reject negative, boolean, string, and fractional signal dimensions.
 - Reject non-list signal-column declarations, empty column names, duplicates,
   and a count different from the adaptive dimension.
+- Reject a non-mapping signal-stratification section, a non-boolean `enabled`,
+  or enabling signal stratification without positive signal dimension and
+  configured signal columns.
 - Reject mixed `inference.prompts` and `inference.requests`.
 - Reject empty/non-string request prompts and signal values that are missing,
   extra, boolean, non-numeric, non-finite, or outside `[0, 1]`.
@@ -121,7 +145,8 @@ PYTHONPATH=src python -m unittest discover -s tests
 - Ordinary configurations are unchanged and receive explicit zero-signal typed
   defaults.
 - Adaptive configurations express arbitrary signal dimensions, ordered dataset
-  columns, and per-prompt inference vectors without domain-specific code.
+  columns, optional signal-aware splitting, and per-prompt inference vectors
+  without domain-specific code.
 - All malformed and inconsistent signal contracts fail during configuration
   loading with actionable messages.
 - No model, prepared-data, training, or runtime behavior changes yet.

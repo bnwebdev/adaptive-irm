@@ -48,6 +48,20 @@ All later layers and output shapes remain unchanged. With a zero dimension this
 must instantiate precisely the same `nn.Sequential` shapes and state-dictionary
 keys as the current implementation.
 
+Treat the added first-layer columns as the adaptive signal-neuron weights:
+
+```text
+first_linear.weight[:, :hidden_size]
+    -> weights for the attention-derived hidden input
+
+first_linear.weight[:, hidden_size:]
+    -> weights for the configured context signals
+```
+
+They are normal IRM parameters exposed by `InjectionHandle.parameters()` and
+must remain in the IRM-only optimizer. Do not introduce separate signal
+parameters, embeddings, losses, or an optimizer group.
+
 At compute time:
 
 ```python
@@ -78,6 +92,10 @@ scope exit and clear the binding in a `finally` path on normal or exceptional
 exit. Diagnostics may expose signals only while their operation is active; after
 exit they must not retain the supplied values.
 
+This scope is a delivery and cleanup mechanism, not a concurrency abstraction.
+The supported execution contract binds one complete signal matrix before one
+controlled model call. Rows inside that matrix may contain different vectors.
+
 Both `LlamaProvider` and `GPT2Provider` pass `IRMSpec.signal_dimension` to
 `FeedForwardIRM`. Their hook controllers continue calling `compute(hidden_states)`
 at the same residual point; they must not learn about signal semantics.
@@ -98,8 +116,11 @@ at the same residual point; they must not learn about signal semantics.
 - Add direct `FeedForwardIRM` tests proving:
   - zero-signal architecture/state shapes match the former implementation;
   - adaptive network input width is `hidden_size + signal_dimension`;
+  - the last first-layer input columns correspond to signal values;
   - a signal vector is broadcast over sequence positions;
   - identical hidden states with different signals can produce different deltas;
+  - a backward pass produces nonzero gradients in signal-connected first-layer
+    columns for a non-degenerate test batch;
   - every invalid tensor case raises before delta application;
   - normal and exceptional scope exit remove the supplied values;
   - nested scopes restore the outer operation's values.
@@ -127,6 +148,8 @@ PYTHONPATH=src python -m unittest discover -s tests
 - The IRM can condition its deltas on an arbitrary configured signal dimension.
 - Context enters only the IRM network and is broadcast consistently across each
   prompt's token positions.
+- Signal-connected first-layer weights participate in ordinary autograd and are
+  exposed through the existing injection parameter boundary.
 - Zero-signal modules retain current parameter shapes, keys, outputs, and
   checkpoint compatibility.
 - Both supported providers implement the same public adaptive injection contract.

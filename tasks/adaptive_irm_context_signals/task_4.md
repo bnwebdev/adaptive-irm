@@ -47,6 +47,11 @@ internal incremental forwards issued by `generate(..., use_cache=True)` and exit
 through a `finally` path after each request so failed generation cannot leak
 context into a later call.
 
+No concurrent inference abstraction is required. The entrypoint controls a
+sequential request loop and may bind one request's vector immediately before its
+single generation operation. Correct prompt/vector pairing and replacement
+between sequential requests are required.
+
 Base generation accepts only empty signal vectors. Compare mode uses identical
 prompt text and generation arguments for both bundles, invokes the base branch
 without signals, and invokes the IRM branch with the request's signals.

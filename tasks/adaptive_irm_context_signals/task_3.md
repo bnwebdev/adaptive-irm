@@ -58,6 +58,11 @@ with self.injection.use_context_signals(context_signals):
     output = self.language_model(...)
 ```
 
+One scope receives the complete `[batch_size, signal_dimension]` matrix. It is
+valid and expected for different batch rows to have different signal vectors.
+The IRM expands each row across only that row's sequence positions before
+concatenation with the attention-derived hidden states.
+
 Use one focused batch-unpacking utility if necessary to avoid duplicating
 non-obvious validation between training and validation. The signal scope must end
 after each forward even if that forward raises. Ordinary batches open a
@@ -83,8 +88,15 @@ batch before it is supplied to the scope.
 - Extend training-task tests to assert the handle scopes `None` for ordinary
   batches and the exact tensor for adaptive training and validation batches,
   then exits the scope after each forward.
-- Add an adaptive one-step optimization regression proving gradients reach IRM
-  parameters while base parameters remain frozen.
+- Add an adaptive one-step optimization regression that inspects the first
+  linear layer directly and proves:
+  - its signal-connected columns receive nonzero gradients for a deterministic,
+    non-degenerate batch;
+  - an optimizer step changes at least one signal-connected weight;
+  - frozen base-model parameters remain bitwise unchanged.
+- Add a counterfactual training-path regression using identical token inputs and
+  different signal vectors, proving each row reaches the IRM with its own vector
+  and can produce different deltas.
 - Extend training orchestration tests to assert signal dimension propagation.
 - Run:
 
@@ -104,6 +116,8 @@ PYTHONPATH=src python -m unittest discover -s tests
 
 - Every adaptive batch supplies its own ordered signal matrix to the IRM before
   training and validation forwards.
+- The normal language-model loss trains the first-layer weights connected to
+  signal inputs without requiring gradients on the signal values themselves.
 - Signals follow normal Lightning device movement and match model computation
   dtype/device when consumed.
 - Ordinary datasets and training retain their current item and batch structures.

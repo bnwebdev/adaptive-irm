@@ -35,12 +35,39 @@ positions.
     -> one hidden-size delta per target layer
   ```
 
+- Conceptually, the ordinary and adaptive paths are:
+
+  ```text
+  ordinary:
+  attention-derived IRM input
+    -> hidden transformation -> activation -> hidden transformations
+    -> target-layer deltas
+
+  adaptive:
+  [attention-derived IRM input, context signals]
+    -> hidden transformation with signal-connected weights
+    -> activation -> hidden transformations
+    -> target-layer deltas
+  ```
+
+- The first linear layer has shape
+  `[expanded_size, hidden_size + signal_dimension]`. Its final
+  `signal_dimension` input columns are ordinary trainable IRM weights. The
+  language-model loss must backpropagate through injected deltas into these
+  signal-connected weights. Signal values are fixed inputs and are not trainable
+  parameters themselves.
+
 - The external signals condition only the IRM. They are not tokenized, added to
   the vocabulary, appended as text, or passed into the frozen base model's
   embeddings.
 - `data.signal_columns` defines the ordered raw CSV columns used to build each
   signal vector. It defaults to an empty tuple and must contain exactly
   `irm.signal_dimension` unique names for adaptive training/data preparation.
+- `data.signal_stratification.enabled` optionally requests deterministic,
+  signal-aware train/validation/test splitting. It defaults to `false`,
+  preserving the current random split. Enabling it is the complete user-facing
+  configuration; numeric grouping and simultaneous-signal balancing remain
+  internal implementation details.
 - Prepared adaptive datasets contain `Index`, `Tokenized_Data`, and one
   `Context_Signals` vector column. With zero signals they continue to contain
   exactly `Index` and `Tokenized_Data`.
@@ -71,12 +98,20 @@ class IRMSpec:
 
 
 @dataclass(frozen=True)
+class SignalStratificationSpec:
+    enabled: bool = False
+
+
+@dataclass(frozen=True)
 class DataSpec:
     directory: Path
     name: str
     batch_size: int = 8
     num_workers: int = 1
     signal_columns: tuple[str, ...] = ()
+    signal_stratification: SignalStratificationSpec = (
+        SignalStratificationSpec()
+    )
 
 
 @dataclass(frozen=True)
@@ -95,11 +130,11 @@ class InjectionHandle:
 
 `FeedForwardIRM.compute()` continues to receive the captured source hidden
 states. Signal values are not part of IRM construction and are not configured or
-stored as lasting model state. Each training batch or inference request opens a
-scoped signal context around exactly one language-model `forward()` or
-`generate()` operation. The IRM validates and consumes that operation's tensor
-when provider hooks call `compute()`, and the handle clears the binding when the
-operation exits, including on exceptions.
+stored as lasting model state. Training may bind the complete `[batch_size,
+signal_dimension]` matrix immediately before one language-model `forward()`;
+inference may do the same for one `generate()` operation. A scoped handle remains
+the planned cleanup mechanism, but correctness relies only on supplying the right
+matrix before each controlled execution and using it in the IRM concatenation.
 
 ## Data Contract
 
@@ -121,12 +156,21 @@ data:
     - earthquake
     - drought
     - epidemic
+  signal_stratification:
+    enabled: true
 ```
 
 The corresponding raw CSV contains `text` and the six configured columns. The
 preparer keeps their configured order when producing `Context_Signals`. The
 names are metadata for humans and data validation; only the ordered numeric
 vector reaches the IRM.
+
+When signal stratification is enabled, preparation derives internal labels from
+the validated vectors so each split approximately preserves each signal's
+presence and numeric-value distribution, as well as the proportions of rows with
+no active signals, one active signal, or simultaneous active signals. These
+derived labels are preparation metadata only; they are not saved as model inputs
+or exposed as experiment configuration.
 
 For zero signals, `signal_columns` is omitted or empty, the source CSV needs only
 `text`, and prepared pickle frames keep the current two-column structure.
@@ -153,6 +197,12 @@ inside that operation, all of which see the request's signal. Exiting the scope
 removes the binding, so a later request cannot reuse it; an absent required
 signal produces an error.
 
+Different rows in one training batch may carry different signal vectors. Binding
+the complete matrix once does not make the signal global across those rows: the
+IRM broadcasts row `i` only across row `i`'s token positions. Training and
+inference do not require overlapping calls with different signal matrices on one
+model instance.
+
 Base inference ignores no supplied adaptive data: the request/configuration
 boundary rejects non-empty signals for a base-only run. Compare mode uses the
 same prompt for both branches, supplies the signal only to the IRM branch, and
@@ -176,8 +226,14 @@ keeps all text-generation arguments identical.
   byte-shape compatible with the current ordinary IRM contract.
 - With `signal_dimension > 0`, changing only the signal vector can change the
   IRM deltas for identical source hidden states.
+- Backpropagation produces gradients for the first layer's signal-connected
+  weight columns, an optimizer step updates those columns, and frozen base-model
+  parameters remain unchanged.
 - Adaptive source data is validated before prepared files are written, and
   prepared rows preserve prompt/signal association through splitting.
+- Optional signal-aware splitting supports one-hot, all-zero, intermediate, and
+  simultaneous signal vectors without requiring users to configure numeric
+  boundaries.
 - Training supplies the correct row-level vectors to both training and
   validation forwards on the model device.
 - Inference supplies one vector per prompt, preserves it across cached generation
