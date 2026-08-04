@@ -62,6 +62,7 @@ class CausalLMTrainingTaskTest(unittest.TestCase):
     def create_bundle(
         self,
         variant: ModelVariant = ModelVariant.IRM,
+        signal_dimension: int = 0,
     ) -> ModelBundle:
         model = self.create_model()
         injection = None
@@ -74,6 +75,7 @@ class CausalLMTrainingTaskTest(unittest.TestCase):
                     source_layer=0,
                     target_layers=(1,),
                     size_modifier=1,
+                    signal_dimension=signal_dimension,
                 ),
             )
 
@@ -96,6 +98,14 @@ class CausalLMTrainingTaskTest(unittest.TestCase):
         attention_mask = torch.ones_like(input_ids)
         labels = input_ids.clone()
         return input_ids, attention_mask, labels
+
+    def create_adaptive_batch(self):
+        input_ids, attention_mask, labels = self.create_batch()
+        context_signals = torch.tensor(
+            [[0.2, 0.8], [0.9, 0.1]],
+            dtype=torch.float32,
+        )
+        return input_ids, attention_mask, labels, context_signals
 
     def test_freeze_policy_rejects_base_bundle(self):
         with self.assertRaisesRegex(
@@ -268,6 +278,267 @@ class CausalLMTrainingTaskTest(unittest.TestCase):
                     injection_parameters_before,
                 )
             )
+        )
+
+    def test_ordinary_training_and_validation_scope_none(self):
+        model_bundle = self.create_bundle()
+        training_task = CausalLMTrainingTask(
+            model_bundle,
+            self.training_spec,
+        )
+
+        with patch.object(
+            model_bundle.injection.module,
+            "bind_context_signals",
+            wraps=model_bundle.injection.module.bind_context_signals,
+        ) as bind_context_signals:
+            with patch.object(training_task, "log"):
+                training_task.training_step(
+                    self.create_batch(),
+                    batch_index=0,
+                )
+                training_task.validation_step(
+                    self.create_batch(),
+                    batch_index=0,
+                )
+
+        self.assertEqual(
+            [call.args[0] for call in bind_context_signals.call_args_list],
+            [None, None],
+        )
+        self.assertIsNone(
+            model_bundle.injection.diagnostics()["context_signals"]
+        )
+
+    def test_adaptive_training_and_validation_scope_exact_batch(self):
+        model_bundle = self.create_bundle(signal_dimension=2)
+        training_task = CausalLMTrainingTask(
+            model_bundle,
+            self.training_spec,
+        )
+        adaptive_batch = self.create_adaptive_batch()
+        context_signals = adaptive_batch[3]
+
+        with patch.object(
+            model_bundle.injection.module,
+            "bind_context_signals",
+            wraps=model_bundle.injection.module.bind_context_signals,
+        ) as bind_context_signals:
+            with patch.object(training_task, "log"):
+                training_task.training_step(
+                    adaptive_batch,
+                    batch_index=0,
+                )
+                training_task.validation_step(
+                    adaptive_batch,
+                    batch_index=0,
+                )
+
+        self.assertEqual(bind_context_signals.call_count, 2)
+        self.assertIs(
+            bind_context_signals.call_args_list[0].args[0],
+            context_signals,
+        )
+        self.assertIs(
+            bind_context_signals.call_args_list[1].args[0],
+            context_signals,
+        )
+        self.assertIsNone(
+            model_bundle.injection.diagnostics()["context_signals"]
+        )
+
+    def test_adaptive_optimizer_updates_signal_connected_weights_only(self):
+        model_bundle = self.create_bundle(signal_dimension=2)
+        training_task = CausalLMTrainingTask(
+            model_bundle,
+            self.training_spec,
+        )
+        for parameter in model_bundle.injection.parameters():
+            torch.nn.init.constant_(parameter, 0.05)
+
+        injection_parameter_identifiers = {
+            id(parameter)
+            for parameter in model_bundle.injection.parameters()
+        }
+        base_parameters_before = {
+            parameter_name: parameter.detach().clone()
+            for parameter_name, parameter
+            in model_bundle.model.named_parameters()
+            if id(parameter) not in injection_parameter_identifiers
+        }
+        first_linear_weight = (
+            model_bundle.injection.module.network[0].weight
+        )
+        signal_weights_before = first_linear_weight[
+            :, self.profile.hidden_size:
+        ].detach().clone()
+        optimizers, _ = training_task.configure_optimizers()
+        optimizer = optimizers[0]
+
+        optimizer.zero_grad()
+        with patch.object(training_task, "log"):
+            loss = training_task.training_step(
+                self.create_adaptive_batch(),
+                batch_index=0,
+            )
+        loss.backward()
+
+        signal_weight_gradients = first_linear_weight.grad[
+            :, self.profile.hidden_size:
+        ]
+        self.assertGreater(
+            torch.count_nonzero(signal_weight_gradients).item(),
+            0,
+        )
+        optimizer.step()
+
+        self.assertFalse(
+            torch.equal(
+                first_linear_weight[:, self.profile.hidden_size:],
+                signal_weights_before,
+            )
+        )
+        for parameter_name, parameter_before in (
+            base_parameters_before.items()
+        ):
+            torch.testing.assert_close(
+                model_bundle.model.get_parameter(parameter_name),
+                parameter_before,
+                rtol=0,
+                atol=0,
+            )
+
+    def test_counterfactual_rows_reach_irm_with_distinct_signals(self):
+        model_bundle = self.create_bundle(signal_dimension=2)
+        training_task = CausalLMTrainingTask(
+            model_bundle,
+            self.training_spec,
+        )
+        for parameter in model_bundle.injection.parameters():
+            torch.nn.init.constant_(parameter, 0.05)
+        input_ids, attention_mask, labels = self.create_batch()
+        input_ids[1] = input_ids[0]
+        attention_mask[1] = attention_mask[0]
+        labels[1] = labels[0]
+        context_signals = torch.tensor(
+            [[0.0, 0.0], [1.0, 1.0]],
+            dtype=torch.float32,
+        )
+        observed_context_signals = []
+        original_compute = model_bundle.injection.module.compute
+
+        def observe_compute(source_hidden_states):
+            observed_context_signals.append(
+                model_bundle.injection.diagnostics()[
+                    "context_signals"
+                ].detach().clone()
+            )
+            original_compute(source_hidden_states)
+
+        with (
+            patch.object(
+                model_bundle.injection.module,
+                "compute",
+                side_effect=observe_compute,
+            ),
+            patch.object(training_task, "log"),
+        ):
+            training_task.training_step(
+                (
+                    input_ids,
+                    attention_mask,
+                    labels,
+                    context_signals,
+                ),
+                batch_index=0,
+            )
+
+        torch.testing.assert_close(
+            observed_context_signals[0],
+            context_signals,
+        )
+        latest_deltas = model_bundle.injection.diagnostics()[
+            "latest_deltas"
+        ]
+        self.assertFalse(
+            torch.equal(latest_deltas[0], latest_deltas[1])
+        )
+
+    def test_signal_scope_clears_when_model_forward_raises(self):
+        model_bundle = self.create_bundle(signal_dimension=2)
+        training_task = CausalLMTrainingTask(
+            model_bundle,
+            self.training_spec,
+        )
+
+        with (
+            patch.object(
+                training_task.language_model,
+                "forward",
+                side_effect=RuntimeError("forward failure"),
+            ),
+            self.assertRaisesRegex(RuntimeError, "forward failure"),
+        ):
+            training_task.training_step(
+                self.create_adaptive_batch(),
+                batch_index=0,
+            )
+
+        self.assertIsNone(
+            model_bundle.injection.diagnostics()["context_signals"]
+        )
+
+    def test_training_step_rejects_unexpected_batch_arity(self):
+        training_task = CausalLMTrainingTask(
+            self.create_bundle(),
+            self.training_spec,
+        )
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "either 3 tensors.*or 4 tensors",
+        ):
+            training_task.training_step(
+                self.create_batch()[:2],
+                batch_index=0,
+            )
+
+    def test_adaptive_training_rejects_missing_signal_batch(self):
+        model_bundle = self.create_bundle(signal_dimension=2)
+        training_task = CausalLMTrainingTask(
+            model_bundle,
+            self.training_spec,
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "requires context signals for the current operation",
+        ):
+            training_task.training_step(
+                self.create_batch(),
+                batch_index=0,
+            )
+        self.assertIsNone(
+            model_bundle.injection.diagnostics()["context_signals"]
+        )
+
+    def test_zero_signal_training_rejects_nonempty_signal_batch(self):
+        model_bundle = self.create_bundle()
+        training_task = CausalLMTrainingTask(
+            model_bundle,
+            self.training_spec,
+        )
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "context signal dimension must be 0",
+        ):
+            training_task.training_step(
+                self.create_adaptive_batch(),
+                batch_index=0,
+            )
+        self.assertIsNone(
+            model_bundle.injection.diagnostics()["context_signals"]
         )
 
     def test_validation_logs_metrics_and_state_keys_are_model_level(self):

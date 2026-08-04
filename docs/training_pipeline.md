@@ -52,21 +52,36 @@ DataModule(
     data_spec=configuration.data,
     tokenizer=model_bundle.tokenizer,
     maximum_sequence_length=model_bundle.maximum_sequence_length,
+    signal_dimension=configuration.irm.signal_dimension,
 )
 ```
 
 It builds prepared paths from `DataSpec`, reads tokenizer special-token identifiers,
-and supplies `(input_ids, attention_mask, labels)` batches truncated and padded
-to the bundle's effective sequence length. That length is the profile limit when
+and supplies `(input_ids, attention_mask, labels)` batches for a zero-signal IRM.
+For a positive dimension it requires the prepared `Context_Signals` vectors and
+adds a floating `[batch_size, signal_dimension]` matrix as the fourth batch tensor.
+All tensors are truncated or padded as applicable to the bundle's effective
+sequence length. That length is the profile limit when
 `model.maximum_sequence_length` is omitted, or a validated smaller experiment
-override when configured. Tokenized preparation data remains unchanged, and the
-override does not resize model positional embeddings. `DataModule` does not read
-YAML, a legacy `Struct`, or model architecture dictionaries.
+override when configured. The override does not resize model positional
+embeddings. `DataModule` does not read YAML, a legacy `Struct`, or model
+architecture dictionaries.
 
 `training.CausalLMTrainingTask` wraps the factory bundle. `IRMFreezePolicy` freezes
 the full language model and enables exactly the parameters exposed by the bundle's
 `InjectionHandle`. Adam receives that same parameter list and the configured
 learning rate; an epoch-level `StepLR` uses `learning_rate_gamma`.
+
+Training and validation accept only the ordinary three-tensor batch or the adaptive
+four-tensor batch. Each forward opens one `InjectionHandle.use_context_signals`
+scope: ordinary batches bind `None`, while adaptive batches bind the complete
+matrix. Scope exit clears the values even when the language-model forward raises,
+so no later batch can reuse them. The IRM broadcasts each matrix row only across
+that row's token positions. Signals remain fixed inputs; the ordinary causal-model
+loss backpropagates into the signal-connected columns of the IRM's first linear
+weight, which are already part of the existing IRM-only optimizer. No signal
+embedding, loss, or optimizer group is introduced, and base-model parameters stay
+frozen.
 
 Training logs `train_loss`. Validation logs `val_loss` and `val_perplexity`, then
 returns detached argmax token IDs. `ValidationPredictionWriter` owns optional

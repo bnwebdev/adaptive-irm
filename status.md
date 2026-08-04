@@ -30,7 +30,7 @@
    - Task 0: Define adaptive signal configuration [DONE]
    - Task 1: Condition the IRM on context signals [DONE]
    - Task 2: Prepare adaptive datasets [DONE]
-   - Task 3: Train with adaptive signal batches [TODO]
+   - Task 3: Train with adaptive signal batches [DONE]
    - Task 4: Run adaptive inference end to end [TODO]
 
 ## Actual In-Progress Task

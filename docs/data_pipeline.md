@@ -76,8 +76,8 @@ adaptive:    Index, Tokenized_Data, Context_Signals
 ```
 
 Splitting moves the source row and its vector together; tokenization does not sort,
-aggregate, duplicate, or independently shuffle signals. The training dataset does
-not consume `Context_Signals` until the adaptive batching task is implemented.
+aggregate, duplicate, or independently shuffle signals. Adaptive training consumes
+the same `Context_Signals` vector defensively from each prepared row.
 
 Prepared paths are represented by `PreparedDatasetPaths`:
 
@@ -98,12 +98,13 @@ path.
 
 ## Dataset Items and Batching
 
-`src/lightning/data_set.py:DataSet` reads a pickle and assumes the token list is the
-second DataFrame column (`iloc[1]`). The maximum sequence length is provided
-explicitly from the model bundle. Current Llama profiles use 128. GPT-2 defaults
-to its 1024-token profile limit, while `configs/gpt2.example.yaml` selects 128 to
-reduce practical training memory use. The override affects truncation and padding
-but does not resize GPT-2's pretrained position embeddings.
+`src/lightning/data_set.py:DataSet` reads token lists through the shared
+`Tokenized_Data` column name rather than a positional column. The maximum sequence
+length and expected signal dimension are provided explicitly from the model bundle
+and validated experiment. Current Llama profiles use 128. GPT-2 defaults to its
+1024-token profile limit, while `configs/gpt2.example.yaml` selects 128 to reduce
+practical training memory use. The override affects truncation and padding but does
+not resize GPT-2's pretrained position embeddings.
 
 For a token list no longer than the maximum, the implementation appends EOS and
 returns the original-length prefix as `input_ids` and the one-position-shifted
@@ -112,11 +113,28 @@ starting at the second token.
 
 `pad_to_longest` is named dynamically but always pads every batch to the configured
 maximum. Inputs and targets use the tokenizer pad ID. The attention mask contains
-one through each input's length and zero afterward. It returns:
+one through each input's length and zero afterward. Ordinary dataset items and
+batches retain their existing forms:
 
 ```text
-(padded_input_ids, attention_mask, padded_shifted_labels)
+item:  (input_ids, shifted_labels)
+batch: (padded_input_ids, attention_mask, padded_shifted_labels)
 ```
+
+For a positive signal dimension, `DataSet` requires `Context_Signals`, validates
+the selected row again, and returns the ordered vector as a third item value. The
+collator stacks those vectors without reordering them and uses `torch.float32`:
+
+```text
+item:  (input_ids, shifted_labels, context_signals)
+batch: (padded_input_ids, attention_mask, padded_shifted_labels,
+        context_signals_tensor[batch_size, signal_dimension])
+```
+
+A missing or malformed adaptive column fails with the prepared source index. A
+zero-signal dataset rejects a non-empty `Context_Signals` column rather than
+silently discarding it. Because the signal matrix is a normal batch tensor,
+Lightning moves it to the selected training device with the token tensors.
 
 The training loader shuffles; validation and test loaders do not. All use
 `DataSpec.batch_size`, `DataSpec.num_workers`, `pin_memory=True`, and the dataset

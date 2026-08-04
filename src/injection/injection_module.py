@@ -10,7 +10,7 @@ class InjectionModule(nn.Module, ABC):
     @abstractmethod
     def bind_context_signals(
         self,
-        context_signals: torch.Tensor,
+        context_signals: torch.Tensor | None,
     ) -> torch.Tensor | None:
         ...
 

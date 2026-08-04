@@ -145,9 +145,9 @@ Signal columns, enabled stratification, and requests require an `irm` section.
 Configuration files that omit `irm` retain their existing prompt-only behavior.
 The injection module and handle can now execute a controlled model call with a
 validated context-signal tensor, and adaptive prepared datasets retain normalized
-vectors beside their tokenized rows. Training batches and the inference entrypoint
-do not yet supply those values to the model; those integrations remain separate
-adaptive tasks.
+vectors beside their tokenized rows. Training batches supply those matrices to
+each training and validation forward. The inference entrypoint does not yet execute
+adaptive requests; that integration remains a separate adaptive task.
 
 Code that receives signal sequences outside YAML parsing can reuse
 `configuration.validate_context_signals`. It returns an immutable float tuple and

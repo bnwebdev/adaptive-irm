@@ -145,6 +145,38 @@ class TrainingMigrationTest(unittest.TestCase):
         )
         self.assertEqual(data_module.batch_size, 4)
         self.assertEqual(data_module.maximum_sequence_length, 128)
+        self.assertEqual(data_module.signal_dimension, 0)
+
+    @patch("lightning.dataset.DataSet")
+    def test_data_module_propagates_signal_dimension_to_datasets(
+        self,
+        dataset_class,
+    ):
+        tokenizer = Mock(
+            pad_token_id=2,
+            bos_token_id=1,
+            eos_token_id=2,
+        )
+        data_module = DataModule(
+            DataSpec(
+                directory=Path("datasets/example"),
+                name="example",
+            ),
+            tokenizer,
+            maximum_sequence_length=128,
+            signal_dimension=3,
+        )
+
+        data_module.setup("fit")
+
+        self.assertEqual(dataset_class.call_count, 2)
+        self.assertEqual(
+            [
+                call.kwargs["signal_dimension"]
+                for call in dataset_class.call_args_list
+            ],
+            [3, 3],
+        )
 
     @patch("training.create_trainer.build_training_loggers")
     @patch("training.create_trainer.build_training_callbacks")
@@ -201,7 +233,18 @@ class TrainingMigrationTest(unittest.TestCase):
         training_task_class,
         create_trainer_mock,
     ):
-        configuration = self.create_configuration()
+        configuration = self.create_configuration(
+            irm_spec=IRMSpec(
+                source_layer=0,
+                target_layers=(1,),
+                signal_dimension=3,
+            ),
+            data_spec=DataSpec(
+                directory=Path("datasets/example"),
+                name="example",
+                signal_columns=("first", "second", "third"),
+            ),
+        )
         load_configuration.return_value = configuration
         model_bundle = Mock()
         model_bundle.tokenizer = Mock()
@@ -232,6 +275,7 @@ class TrainingMigrationTest(unittest.TestCase):
             data_spec=configuration.data,
             tokenizer=model_bundle.tokenizer,
             maximum_sequence_length=64,
+            signal_dimension=configuration.irm.signal_dimension,
         )
         trainer.fit.assert_called_once_with(
             training_task_class.return_value,

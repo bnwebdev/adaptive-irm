@@ -48,9 +48,10 @@ class FeedForwardIRM(InjectionModule):
 
     def bind_context_signals(
         self,
-        context_signals: torch.Tensor,
+        context_signals: torch.Tensor | None,
     ) -> torch.Tensor | None:
-        self._validate_context_signal_values(context_signals)
+        if context_signals is not None:
+            self._validate_context_signal_values(context_signals)
         previous_context_signals = self._context_signals
         self._context_signals = context_signals
         return previous_context_signals

@@ -33,7 +33,7 @@ class InjectionHandle:
     @contextmanager
     def use_context_signals(
         self,
-        context_signals: torch.Tensor,
+        context_signals: torch.Tensor | None,
     ) -> Iterator[None]:
         previous_context_signals = (
             self.module.bind_context_signals(context_signals)

@@ -5,6 +5,7 @@ from unittest.mock import Mock
 from unittest.mock import patch
 
 import pandas as pd
+import torch
 
 import tokenize_data
 from configuration import ConfigurationError
@@ -20,6 +21,7 @@ from data_preparation.build_signal_stratification_matrix import (
     build_signal_stratification_matrix,
 )
 from data_preparation.data_constants import CONTEXT_SIGNALS_COLUMN
+from lightning.data_set import DataSet
 from utils.parse_data_preparation_arguments import (
     parse_data_preparation_arguments,
 )
@@ -497,6 +499,155 @@ class DataPreparationTest(unittest.TestCase):
                 DatasetPreparer().prepare(
                     data_spec,
                     FakeTokenizer(),
+                )
+
+    def test_zero_signal_dataset_preserves_item_and_batch_contract(self):
+        with TemporaryDirectory() as temporary_directory:
+            prepared_path = Path(temporary_directory) / "prepared.pkl"
+            pd.DataFrame(
+                {
+                    "Index": [10, 11],
+                    "Tokenized_Data": [[1, 2, 3], [4, 5]],
+                }
+            ).to_pickle(prepared_path)
+            dataset = DataSet(
+                prepared_path,
+                padding_token_id=0,
+                beginning_of_sequence_token_id=1,
+                end_of_sequence_token_id=2,
+                maximum_sequence_length=4,
+                signal_dimension=0,
+            )
+
+            first_item = dataset[0]
+            batch = dataset.pad_to_longest([dataset[0], dataset[1]])
+
+            self.assertEqual(len(first_item), 2)
+            self.assertEqual(len(batch), 3)
+            self.assertEqual(batch[0].shape, torch.Size([2, 4]))
+            self.assertEqual(batch[1].shape, torch.Size([2, 4]))
+            self.assertEqual(batch[2].shape, torch.Size([2, 4]))
+
+    def test_adaptive_dataset_collates_ordered_float_signal_matrix(self):
+        with TemporaryDirectory() as temporary_directory:
+            prepared_path = Path(temporary_directory) / "prepared.pkl"
+            pd.DataFrame(
+                {
+                    "Index": [10, 11],
+                    "Tokenized_Data": [[1, 2, 3], [4, 5]],
+                    "Context_Signals": [
+                        (0.2, 0.8),
+                        (0.9, 0.1),
+                    ],
+                }
+            ).to_pickle(prepared_path)
+            dataset = DataSet(
+                prepared_path,
+                padding_token_id=0,
+                beginning_of_sequence_token_id=1,
+                end_of_sequence_token_id=2,
+                maximum_sequence_length=4,
+                signal_dimension=2,
+            )
+
+            first_item = dataset[0]
+            batch = dataset.pad_to_longest([dataset[0], dataset[1]])
+
+            self.assertEqual(len(first_item), 3)
+            self.assertEqual(first_item[2], (0.2, 0.8))
+            self.assertEqual(len(batch), 4)
+            self.assertEqual(batch[3].shape, torch.Size([2, 2]))
+            self.assertEqual(batch[3].dtype, torch.float32)
+            torch.testing.assert_close(
+                batch[3],
+                torch.tensor([[0.2, 0.8], [0.9, 0.1]]),
+            )
+
+    def test_adaptive_dataset_requires_context_signal_column(self):
+        with TemporaryDirectory() as temporary_directory:
+            prepared_path = Path(temporary_directory) / "prepared.pkl"
+            pd.DataFrame(
+                {
+                    "Index": [10],
+                    "Tokenized_Data": [[1, 2, 3]],
+                }
+            ).to_pickle(prepared_path)
+
+            with self.assertRaisesRegex(
+                ValueError,
+                "must contain 'Context_Signals'",
+            ):
+                DataSet(
+                    prepared_path,
+                    padding_token_id=0,
+                    beginning_of_sequence_token_id=1,
+                    end_of_sequence_token_id=2,
+                    maximum_sequence_length=4,
+                    signal_dimension=2,
+                )
+
+    def test_dataset_rejects_invalid_prepared_signal_vectors(self):
+        invalid_cases = (
+            (0.5, "signal sequence"),
+            ((0.5,), "exactly 2 values"),
+            ((True, 0.5), "numeric values"),
+            ((float("nan"), 0.5), "finite values"),
+            ((1.1, 0.5), "between 0 and 1"),
+        )
+
+        for context_signals, error_pattern in invalid_cases:
+            with self.subTest(context_signals=context_signals):
+                with TemporaryDirectory() as temporary_directory:
+                    prepared_path = (
+                        Path(temporary_directory) / "prepared.pkl"
+                    )
+                    pd.DataFrame(
+                        {
+                            "Index": [17],
+                            "Tokenized_Data": [[1, 2, 3]],
+                            "Context_Signals": [context_signals],
+                        }
+                    ).to_pickle(prepared_path)
+                    dataset = DataSet(
+                        prepared_path,
+                        padding_token_id=0,
+                        beginning_of_sequence_token_id=1,
+                        end_of_sequence_token_id=2,
+                        maximum_sequence_length=4,
+                        signal_dimension=2,
+                    )
+
+                    with self.assertRaisesRegex(
+                        ConfigurationError,
+                        (
+                            "prepared row 17 'Context_Signals'.*"
+                            f"{error_pattern}"
+                        ),
+                    ):
+                        dataset[0]
+
+    def test_zero_signal_dataset_rejects_nonempty_signal_column(self):
+        with TemporaryDirectory() as temporary_directory:
+            prepared_path = Path(temporary_directory) / "prepared.pkl"
+            pd.DataFrame(
+                {
+                    "Index": [17],
+                    "Tokenized_Data": [[1, 2, 3]],
+                    "Context_Signals": [(0.5,)],
+                }
+            ).to_pickle(prepared_path)
+
+            with self.assertRaisesRegex(
+                ConfigurationError,
+                "exactly 0 values; received 1",
+            ):
+                DataSet(
+                    prepared_path,
+                    padding_token_id=0,
+                    beginning_of_sequence_token_id=1,
+                    end_of_sequence_token_id=2,
+                    maximum_sequence_length=4,
+                    signal_dimension=0,
                 )
 
     @patch(

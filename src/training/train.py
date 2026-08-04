@@ -54,6 +54,7 @@ def train(configuration_path: Path) -> None:
         data_spec=configuration.data,
         tokenizer=model_bundle.tokenizer,
         maximum_sequence_length=model_bundle.maximum_sequence_length,
+        signal_dimension=configuration.irm.signal_dimension,
     )
     training_task = CausalLMTrainingTask(
         model_bundle=model_bundle,

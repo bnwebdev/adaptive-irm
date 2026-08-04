@@ -9,6 +9,7 @@ from training.irm_freeze_policy import IRMFreezePolicy
 from training.training_constants import TRAIN_LOSS_METRIC
 from training.training_constants import VALIDATION_LOSS_METRIC
 from training.training_constants import VALIDATION_PERPLEXITY_METRIC
+from training.unpack_training_batch import unpack_training_batch
 
 
 class CausalLMTrainingTask(LightningModule):
@@ -35,12 +36,18 @@ class CausalLMTrainingTask(LightningModule):
         batch,
         batch_index: int,
     ) -> torch.Tensor:
-        input_ids, attention_mask, labels = batch
-        output = self.language_model(
-            input_ids=input_ids,
-            attention_mask=attention_mask,
-            labels=labels,
-        )
+        (
+            input_ids,
+            attention_mask,
+            labels,
+            context_signals,
+        ) = unpack_training_batch(batch)
+        with self.injection.use_context_signals(context_signals):
+            output = self.language_model(
+                input_ids=input_ids,
+                attention_mask=attention_mask,
+                labels=labels,
+            )
 
         self.log(
             TRAIN_LOSS_METRIC,
@@ -58,12 +65,18 @@ class CausalLMTrainingTask(LightningModule):
         batch,
         batch_index: int,
     ) -> dict[str, Any]:
-        input_ids, attention_mask, labels = batch
-        output = self.language_model(
-            input_ids=input_ids,
-            attention_mask=attention_mask,
-            labels=labels,
-        )
+        (
+            input_ids,
+            attention_mask,
+            labels,
+            context_signals,
+        ) = unpack_training_batch(batch)
+        with self.injection.use_context_signals(context_signals):
+            output = self.language_model(
+                input_ids=input_ids,
+                attention_mask=attention_mask,
+                labels=labels,
+            )
         validation_perplexity = torch.exp(output.loss)
 
         self.log(

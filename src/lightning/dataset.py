@@ -13,6 +13,7 @@ class DataModule(LightningDataModule):
         data_spec: DataSpec,
         tokenizer: PreTrainedTokenizerBase,
         maximum_sequence_length: int,
+        signal_dimension: int = 0,
     ):
         super().__init__()
         prepared_paths = build_prepared_dataset_paths(data_spec)
@@ -22,6 +23,7 @@ class DataModule(LightningDataModule):
         self.tokenizer = tokenizer
         self.batch_size = data_spec.batch_size
         self.maximum_sequence_length = maximum_sequence_length
+        self.signal_dimension = signal_dimension
         self.number_of_workers = data_spec.num_workers
         self.pad_token_id = tokenizer.pad_token_id
         self.beginning_of_sequence_token_id = tokenizer.bos_token_id
@@ -46,6 +48,7 @@ class DataModule(LightningDataModule):
                 maximum_sequence_length=(
                     self.maximum_sequence_length
                 ),
+                signal_dimension=self.signal_dimension,
             )
             self.val_dataset = DataSet(
                 self.validation_path,
@@ -59,6 +62,7 @@ class DataModule(LightningDataModule):
                 maximum_sequence_length=(
                     self.maximum_sequence_length
                 ),
+                signal_dimension=self.signal_dimension,
             )
         elif stage == "test":
             self.test_dataset = DataSet(
@@ -73,6 +77,7 @@ class DataModule(LightningDataModule):
                 maximum_sequence_length=(
                     self.maximum_sequence_length
                 ),
+                signal_dimension=self.signal_dimension,
             )
 
     def train_dataloader(self):
