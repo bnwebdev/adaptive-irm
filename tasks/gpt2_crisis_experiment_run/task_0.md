@@ -41,6 +41,13 @@ Validate the prepared frames, including pairwise-disjoint source indices, full
 source coverage, integer token lists, and five-float `Context_Signals` values.
 Record actual counts and paths in the experiment document.
 
+Run the portable validator on the execution device after tokenization:
+
+```bash
+python src/validate_crisis_dataset.py \
+  configs/gpt2_crisis_5_signals_all_layers.yaml
+```
+
 ```python
 configuration = load_experiment_config(configuration_path)
 source = load_source_dataset(configuration.data)

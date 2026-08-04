@@ -32,11 +32,11 @@
    - Task 2: Prepare adaptive datasets [DONE]
    - Task 3: Train with adaptive signal batches [DONE]
    - Task 4: Run adaptive inference end to end [DONE]
-5. GPT-2 Five-Signal Crisis Experiment Run [TODO]
-   - Task 0: Prepare GPT-2 crisis assets and signal-aware dataset [TODO]
+5. GPT-2 Five-Signal Crisis Experiment Run [IN PROGRESS]
+   - Task 0: Prepare GPT-2 crisis assets and signal-aware dataset [IN PROGRESS]
    - Task 1: Train the GPT-2 five-signal crisis IRM [TODO]
    - Task 2: Compare GPT-2 base and crisis-signal IRM inference [TODO]
 
 ## Actual In-Progress Task
 
-ACTUAL IN PROGRESS TASK: None — awaiting approval
+ACTUAL IN PROGRESS TASK: Task 0: Prepare GPT-2 crisis assets and signal-aware dataset

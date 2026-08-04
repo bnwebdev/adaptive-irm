@@ -39,6 +39,24 @@ python src/setup.py configs/gpt2_crisis_5_signals_all_layers.yaml
 python src/tokenize_data.py configs/gpt2_crisis_5_signals_all_layers.yaml
 ```
 
+Validate the transferred source before preparation, or validate all generated
+splits after preparation:
+
+```bash
+python src/validate_crisis_dataset.py \
+  configs/gpt2_crisis_5_signals_all_layers.yaml \
+  --source-only
+
+python src/validate_crisis_dataset.py \
+  configs/gpt2_crisis_5_signals_all_layers.yaml
+```
+
+The full validator recomputes deterministic signal-aware split membership from
+the source CSV. It verifies the exact prepared columns, row partition, non-empty
+integer token lists, five-value vectors, source-to-prepared signal equality, and
+per-split crisis counts. It exits nonzero on the first failed invariant and prints
+`prepared dataset validation: PASSED` only after all checks succeed.
+
 Train the adaptive IRM:
 
 ```bash
@@ -67,6 +85,6 @@ and the prompt's requested response focus.
 
 ## Current Status
 
-The experiment configuration and execution plan are prepared. Dataset splitting,
-training, checkpoint selection, and paired inference remain unstarted and require
-task-by-task approval.
+The experiment configuration, execution plan, and portable Task 0 dataset
+validator are prepared. Dataset splitting, training, checkpoint selection, and
+paired inference have not been run for this experiment.
