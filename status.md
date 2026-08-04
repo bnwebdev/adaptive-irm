@@ -22,16 +22,20 @@
    - Task 2: Attach the IRM to GPT-2 [DONE]
    - Task 3: Make checkpoint validation provider-neutral [DONE]
    - Task 4: Complete GPT-2 end-to-end integration [DONE]
-3. GPT-2 Anger Experiment Run [PAUSED]
+3. GPT-2 Anger Experiment Run [DONE]
    - Task 0: Prepare GPT-2 assets and anger dataset [DONE]
-   - Task 1: Train the GPT-2 anger IRM [TODO]
-   - Task 2: Compare GPT-2 base and IRM inference [TODO]
+   - Task 1: Train the GPT-2 anger IRM [DONE]
+   - Task 2: Compare GPT-2 base and IRM inference [DONE]
 4. Adaptive IRM Context Signals [DONE]
    - Task 0: Define adaptive signal configuration [DONE]
    - Task 1: Condition the IRM on context signals [DONE]
    - Task 2: Prepare adaptive datasets [DONE]
    - Task 3: Train with adaptive signal batches [DONE]
    - Task 4: Run adaptive inference end to end [DONE]
+5. GPT-2 Five-Signal Crisis Experiment Run [TODO]
+   - Task 0: Prepare GPT-2 crisis assets and signal-aware dataset [TODO]
+   - Task 1: Train the GPT-2 five-signal crisis IRM [TODO]
+   - Task 2: Compare GPT-2 base and crisis-signal IRM inference [TODO]
 
 ## Actual In-Progress Task
 
