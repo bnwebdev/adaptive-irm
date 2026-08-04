@@ -103,32 +103,69 @@ None of these orchestration components branches on `llama` or `gpt2`.
 `src/injection/` now owns the model-independent injection boundary.
 `InjectionModule` defines computation, layer application, activation, and tensor
 diagnostics. `InjectionHandle` is the supported external API: it exposes only the
-injection parameters, enables or disables application, returns diagnostics, and can
-invoke an optional detach callback. Production training receives the
-provider-created handle on `ModelBundle`; external callers do not need to know the
-internal `model.irm` path.
+injection parameters, enables or disables application, scopes context signals,
+returns diagnostics, and can invoke an optional detach callback. Production
+training receives the provider-created handle on `ModelBundle`; external callers
+do not need to know the internal `model.irm` path.
 
 `FeedForwardIRM` implements this contract. It receives explicit hidden-size and
-target-layer values and contains no configuration, environment, device-selection,
-or logging logic. Because it is registered beneath the language model, ordinary
-`model.to(device)` calls move its parameters. With the default `size_modifier=3`,
-its feed-forward network is:
+target-layer values plus the validated signal dimension and contains no experiment
+configuration, environment, device-selection, or logging logic. Both providers
+pass `IRMSpec.signal_dimension` during attachment. Because the module is registered
+beneath the language model, ordinary `model.to(device)` calls move its parameters.
+With the default `size_modifier=3`, its feed-forward network is:
 
 ```text
-hidden_size
-  -> Linear(hidden_size, hidden_size * 3) -> ReLU
+[hidden_size, signal_dimension]
+  -> Linear(hidden_size + signal_dimension, hidden_size * 3) -> ReLU
   -> Linear(hidden_size * 3, hidden_size * 3) -> ReLU
   -> Linear(hidden_size * 3, hidden_size * 3) -> ReLU
   -> Linear(hidden_size * 3, hidden_size * 3) -> ReLU
   -> Linear(hidden_size * 3, hidden_size * number_of_target_layers)
 ```
 
+For a zero signal dimension, the first layer remains exactly
+`Linear(hidden_size, hidden_size * 3)`, including its state-dictionary keys and
+parameter shapes. For a positive dimension, the final columns of the first linear
+weight are ordinary trainable IRM parameters connected to the context signals.
+They are returned by `InjectionHandle.parameters()` with the rest of the IRM and
+do not form a separate embedding, buffer, loss, or optimizer group.
+
+Adaptive callers bind one complete `[batch_size, signal_dimension]` tensor around
+one controlled model operation:
+
+```python
+with model_bundle.injection.use_context_signals(context_signals):
+    output = model_bundle.model(...)
+```
+
+`compute()` validates rank, batch size, dimension, finite values, and the inclusive
+`[0, 1]` range. It moves the values to the hidden-state device and dtype, broadcasts
+each row across the sequence dimension, concatenates them after the attention-derived
+hidden values, and runs the existing network. A positive-dimension IRM refuses to
+compute without an active scope. Scope exit clears the binding even after an
+exception, and nested scopes restore the outer binding. The bound tensor is transient:
+it is not a parameter, buffer, or checkpoint entry. Diagnostics expose it only while
+its scope is active. This sequential scope does not promise concurrent calls on the
+same injection instance.
+
 The Llama provider runs the IRM on hidden states after the configured source
 layer's self-attention has been added to its residual. `compute()` stores, rather
 than returns, its reshaped output:
 
 ```python
-raw_output = irm_network(source_hidden_states)
+network_input = source_hidden_states
+if signal_dimension > 0:
+    expanded_signals = context_signals.unsqueeze(1).expand(
+        batch_size,
+        sequence_length,
+        signal_dimension,
+    )
+    network_input = torch.cat(
+        (source_hidden_states, expanded_signals),
+        dim=-1,
+    )
+raw_output = irm_network(network_input)
 layer_deltas = raw_output.view(
     batch_size,
     sequence_length,

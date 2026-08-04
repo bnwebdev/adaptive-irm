@@ -34,6 +34,7 @@ class CheckpointIOTest(unittest.TestCase):
     def create_gpt2_bundle(
         self,
         variant: ModelVariant,
+        signal_dimension: int = 0,
     ) -> ModelBundle:
         profile = ResolvedModelProfile(
             provider="gpt2",
@@ -66,6 +67,7 @@ class CheckpointIOTest(unittest.TestCase):
                     source_layer=0,
                     target_layers=(1,),
                     size_modifier=2,
+                    signal_dimension=signal_dimension,
                 ),
             )
         return ModelBundle(
@@ -287,6 +289,51 @@ class CheckpointIOTest(unittest.TestCase):
                 source_state[state_key],
                 target_state[state_key],
             )
+
+    def test_zero_signal_checkpoint_loads_into_zero_signal_irm(self):
+        source_bundle = self.create_gpt2_bundle(
+            ModelVariant.IRM,
+            signal_dimension=0,
+        )
+        target_bundle = self.create_gpt2_bundle(
+            ModelVariant.IRM,
+            signal_dimension=0,
+        )
+
+        target_bundle.model.load_state_dict(
+            source_bundle.model.state_dict(),
+            strict=True,
+        )
+
+        self.assertEqual(
+            target_bundle.injection.module.network[0].weight.shape,
+            torch.Size([16, 8]),
+        )
+
+    def test_checkpoint_rejects_mismatched_adaptive_dimension(self):
+        source_bundle = self.create_gpt2_bundle(
+            ModelVariant.IRM,
+            signal_dimension=0,
+        )
+        target_bundle = self.create_gpt2_bundle(
+            ModelVariant.IRM,
+            signal_dimension=2,
+        )
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            checkpoint_path = (
+                Path(temporary_directory) / "zero-signal.ckpt"
+            )
+            CheckpointIO().save(source_bundle, checkpoint_path)
+
+            with self.assertRaisesRegex(
+                RuntimeError,
+                (
+                    "size mismatch for "
+                    "transformer\\.irm\\.network\\.0\\.weight"
+                ),
+            ):
+                CheckpointIO().load(target_bundle, checkpoint_path)
 
     def test_gpt2_legacy_basic_forward_keys_load(self):
         source_bundle = self.create_gpt2_bundle(ModelVariant.IRM)

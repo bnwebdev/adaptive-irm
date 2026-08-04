@@ -12,18 +12,27 @@ class FeedForwardIRM(InjectionModule):
         hidden_size: int,
         target_layers: list[int],
         size_modifier: int = 3,
+        signal_dimension: int = 0,
     ):
         super().__init__()
 
+        if signal_dimension < 0:
+            raise ValueError(
+                "IRM signal dimension must be non-negative"
+            )
+
         self.hidden_size = hidden_size
         self.target_layers = list(target_layers)
+        self.signal_dimension = signal_dimension
         self.enabled = True
         self.latest_deltas: torch.Tensor | None = None
+        self._context_signals: torch.Tensor | None = None
 
         expanded_size = hidden_size * size_modifier
+        network_input_size = hidden_size + signal_dimension
 
         self.network = nn.Sequential(
-            nn.Linear(hidden_size, expanded_size),
+            nn.Linear(network_input_size, expanded_size),
             nn.ReLU(),
             nn.Linear(expanded_size, expanded_size),
             nn.ReLU(),
@@ -37,12 +46,30 @@ class FeedForwardIRM(InjectionModule):
             ),
         )
 
+    def bind_context_signals(
+        self,
+        context_signals: torch.Tensor,
+    ) -> torch.Tensor | None:
+        self._validate_context_signal_values(context_signals)
+        previous_context_signals = self._context_signals
+        self._context_signals = context_signals
+        return previous_context_signals
+
+    def restore_context_signals(
+        self,
+        context_signals: torch.Tensor | None,
+    ) -> None:
+        self._context_signals = context_signals
+
     def compute(
         self,
         source_hidden_states: torch.Tensor,
     ) -> None:
         batch_size = source_hidden_states.shape[0]
-        network_output = self.network(source_hidden_states)
+        network_input = self._build_network_input(
+            source_hidden_states
+        )
+        network_output = self.network(network_input)
 
         self.latest_deltas = network_output.view(
             batch_size,
@@ -85,10 +112,87 @@ class FeedForwardIRM(InjectionModule):
         self.enabled = enabled
 
     def diagnostics(self) -> dict[str, Any]:
-        return {"latest_deltas": self.latest_deltas}
+        return {
+            "latest_deltas": self.latest_deltas,
+            "context_signals": self._context_signals,
+        }
 
     def clear_cached_deltas(self) -> None:
         self.latest_deltas = None
+
+    def _build_network_input(
+        self,
+        source_hidden_states: torch.Tensor,
+    ) -> torch.Tensor:
+        if self.signal_dimension == 0:
+            return source_hidden_states
+
+        if self._context_signals is None:
+            raise RuntimeError(
+                "Adaptive IRM requires context signals for the current operation"
+            )
+
+        batch_size, sequence_length = source_hidden_states.shape[:2]
+        actual_batch_size = self._context_signals.shape[0]
+        if actual_batch_size != batch_size:
+            raise ValueError(
+                "IRM context signal shape must be "
+                f"({batch_size}, {self.signal_dimension}); received "
+                f"{tuple(self._context_signals.shape)}"
+            )
+
+        context_signals = self._context_signals.to(
+            device=source_hidden_states.device,
+            dtype=source_hidden_states.dtype,
+        )
+        expanded_context_signals = context_signals.unsqueeze(1).expand(
+            batch_size,
+            sequence_length,
+            self.signal_dimension,
+        )
+        return torch.cat(
+            (source_hidden_states, expanded_context_signals),
+            dim=-1,
+        )
+
+    def _validate_context_signal_values(
+        self,
+        context_signals: torch.Tensor,
+    ) -> None:
+        if not isinstance(context_signals, torch.Tensor):
+            raise TypeError("IRM context signals must be a tensor")
+
+        if context_signals.ndim != 2:
+            raise ValueError(
+                "IRM context signals must have rank 2; received shape "
+                f"{tuple(context_signals.shape)}"
+            )
+
+        actual_signal_dimension = context_signals.shape[1]
+        if actual_signal_dimension != self.signal_dimension:
+            raise ValueError(
+                "IRM context signal dimension must be "
+                f"{self.signal_dimension}; received shape "
+                f"{tuple(context_signals.shape)}"
+            )
+
+        if context_signals.dtype == torch.bool or context_signals.is_complex():
+            raise TypeError(
+                "IRM context signals must contain real numeric values"
+            )
+
+        if not torch.isfinite(context_signals).all().item():
+            raise ValueError(
+                "IRM context signals must contain only finite values"
+            )
+
+        if (
+            (context_signals < 0.0).any().item()
+            or (context_signals > 1.0).any().item()
+        ):
+            raise ValueError(
+                "IRM context signal values must be within [0, 1]"
+            )
 
     def _load_from_state_dict(
         self,

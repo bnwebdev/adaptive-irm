@@ -8,6 +8,20 @@ from torch import nn
 
 class InjectionModule(nn.Module, ABC):
     @abstractmethod
+    def bind_context_signals(
+        self,
+        context_signals: torch.Tensor,
+    ) -> torch.Tensor | None:
+        ...
+
+    @abstractmethod
+    def restore_context_signals(
+        self,
+        context_signals: torch.Tensor | None,
+    ) -> None:
+        ...
+
+    @abstractmethod
     def compute(
         self,
         source_hidden_states: torch.Tensor,

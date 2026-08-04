@@ -88,6 +88,194 @@ class InjectionHandleTest(unittest.TestCase):
             [id(parameter) for parameter in self.module.parameters()],
         )
 
+    def test_zero_signal_architecture_preserves_network_shapes_and_keys(self):
+        self.assertEqual(self.module.network[0].weight.shape, (8, 4))
+        self.assertEqual(
+            list(self.module.state_dict()),
+            [
+                "network.0.weight",
+                "network.0.bias",
+                "network.2.weight",
+                "network.2.bias",
+                "network.4.weight",
+                "network.4.bias",
+                "network.6.weight",
+                "network.6.bias",
+                "network.8.weight",
+                "network.8.bias",
+            ],
+        )
+
+    def test_adaptive_input_appends_broadcast_context_signals(self):
+        module = FeedForwardIRM(
+            hidden_size=4,
+            target_layers=[1],
+            size_modifier=2,
+            signal_dimension=2,
+        )
+        handle = InjectionHandle(module)
+        source_hidden_states = torch.randn(2, 3, 4)
+        context_signals = torch.tensor(
+            [[0.1, 0.2], [0.8, 0.9]]
+        )
+        captured_inputs = []
+        hook = module.network[0].register_forward_pre_hook(
+            lambda _module, arguments: captured_inputs.append(
+                arguments[0].detach().clone()
+            )
+        )
+
+        with handle.use_context_signals(context_signals):
+            module.compute(source_hidden_states)
+
+        hook.remove()
+        self.assertEqual(module.network[0].weight.shape, (8, 6))
+        torch.testing.assert_close(
+            captured_inputs[0][..., :4],
+            source_hidden_states,
+        )
+        torch.testing.assert_close(
+            captured_inputs[0][..., 4:],
+            context_signals.unsqueeze(1).expand(2, 3, 2),
+        )
+
+    def test_different_signals_can_produce_different_deltas(self):
+        module = FeedForwardIRM(
+            hidden_size=2,
+            target_layers=[1],
+            size_modifier=1,
+            signal_dimension=1,
+        )
+        handle = InjectionHandle(module)
+        for parameter in module.parameters():
+            torch.nn.init.constant_(parameter, 0.2)
+        source_hidden_states = torch.ones(1, 2, 2)
+
+        with handle.use_context_signals(torch.tensor([[0.0]])):
+            module.compute(source_hidden_states)
+            zero_signal_deltas = module.latest_deltas.detach().clone()
+        with handle.use_context_signals(torch.tensor([[1.0]])):
+            module.compute(source_hidden_states)
+            one_signal_deltas = module.latest_deltas.detach().clone()
+
+        self.assertFalse(
+            torch.equal(zero_signal_deltas, one_signal_deltas)
+        )
+
+    def test_signal_connected_weights_receive_gradients(self):
+        module = FeedForwardIRM(
+            hidden_size=2,
+            target_layers=[1],
+            size_modifier=1,
+            signal_dimension=2,
+        )
+        handle = InjectionHandle(module)
+        for parameter in module.parameters():
+            torch.nn.init.constant_(parameter, 0.2)
+
+        with handle.use_context_signals(
+            torch.tensor([[0.25, 0.75], [0.8, 0.1]])
+        ):
+            module.compute(torch.ones(2, 2, 2))
+            module.latest_deltas.sum().backward()
+
+        signal_weight_gradients = module.network[0].weight.grad[:, 2:]
+        self.assertTrue(torch.count_nonzero(signal_weight_gradients))
+
+    def test_adaptive_compute_requires_scoped_context_signals(self):
+        module = FeedForwardIRM(
+            hidden_size=4,
+            target_layers=[1],
+            signal_dimension=2,
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "requires context signals for the current operation",
+        ):
+            module.compute(torch.randn(1, 3, 4))
+
+    def test_context_signal_scope_clears_on_normal_and_exceptional_exit(self):
+        context_signals = torch.tensor([[0.2, 0.7]])
+        module = FeedForwardIRM(
+            hidden_size=4,
+            target_layers=[1],
+            signal_dimension=2,
+        )
+        handle = InjectionHandle(module)
+
+        with handle.use_context_signals(context_signals):
+            self.assertIs(
+                handle.diagnostics()["context_signals"],
+                context_signals,
+            )
+        self.assertIsNone(handle.diagnostics()["context_signals"])
+
+        with self.assertRaisesRegex(RuntimeError, "scope failure"):
+            with handle.use_context_signals(context_signals):
+                raise RuntimeError("scope failure")
+        self.assertIsNone(handle.diagnostics()["context_signals"])
+
+    def test_nested_context_signal_scopes_restore_outer_signals(self):
+        module = FeedForwardIRM(
+            hidden_size=4,
+            target_layers=[1],
+            signal_dimension=1,
+        )
+        handle = InjectionHandle(module)
+        outer_signals = torch.tensor([[0.2]])
+        inner_signals = torch.tensor([[0.8]])
+
+        with handle.use_context_signals(outer_signals):
+            with handle.use_context_signals(inner_signals):
+                self.assertIs(
+                    handle.diagnostics()["context_signals"],
+                    inner_signals,
+                )
+            self.assertIs(
+                handle.diagnostics()["context_signals"],
+                outer_signals,
+            )
+        self.assertIsNone(handle.diagnostics()["context_signals"])
+
+    def test_context_signal_validation_rejects_invalid_tensors(self):
+        module = FeedForwardIRM(
+            hidden_size=4,
+            target_layers=[1],
+            signal_dimension=2,
+        )
+        handle = InjectionHandle(module)
+        invalid_cases = (
+            (torch.tensor([0.1, 0.2]), "rank 2"),
+            (torch.tensor([[0.1]]), "dimension must be 2"),
+            (torch.tensor([[True, False]]), "real numeric values"),
+            (torch.tensor([[0.1, float("nan")]]), "finite values"),
+            (torch.tensor([[0.1, float("inf")]]), "finite values"),
+            (torch.tensor([[-0.1, 0.2]]), r"within \[0, 1\]"),
+            (torch.tensor([[0.1, 1.1]]), r"within \[0, 1\]"),
+        )
+
+        for context_signals, error_pattern in invalid_cases:
+            with self.subTest(context_signals=context_signals):
+                with self.assertRaisesRegex(
+                    (TypeError, ValueError),
+                    error_pattern,
+                ):
+                    with handle.use_context_signals(context_signals):
+                        pass
+
+        with self.assertRaisesRegex(ValueError, r"received \(2, 2\)"):
+            with handle.use_context_signals(torch.zeros(2, 2)):
+                module.compute(torch.randn(1, 3, 4))
+
+    def test_zero_signal_module_rejects_nonempty_signal_tensor(self):
+        with self.assertRaisesRegex(
+            ValueError,
+            "context signal dimension must be 0",
+        ):
+            with self.handle.use_context_signals(torch.tensor([[1.0]])):
+                pass
+
     def test_handle_enable_and_detach_delegate(self):
         detach_callback = Mock()
         handle = InjectionHandle(

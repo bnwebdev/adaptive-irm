@@ -74,6 +74,15 @@ expose aliased paths beginning `model.layers.<layer>.irm.network.`. Consumers
 should not infer an IRM-only file format from either prefix; current checkpoints
 contain the full model.
 
+For an adaptive IRM, the first weight has input width
+`hidden_size + signal_dimension`; later parameter shapes and all key names are
+unchanged. Context signal values are operation inputs and never appear in a state
+dictionary. A checkpoint created with `signal_dimension: 0` therefore remains
+strictly compatible with another zero-signal module. Loading it into a module with
+a positive dimension, or loading between different positive dimensions, fails with
+the first linear weight's explicit size mismatch. The signal dimension is part of
+the checkpoint architecture and is not inferred, padded, or converted during load.
+
 `FeedForwardIRM` translates the previous `basic_forward` key segment to
 `network` during state loading. Existing injected checkpoints using a
 provider's canonical prefix or Llama's aliased `basic_forward` paths therefore

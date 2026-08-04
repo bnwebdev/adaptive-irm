@@ -151,6 +151,35 @@ class GPT2IRMAttachmentTest(unittest.TestCase):
             [1, 2],
         )
 
+    def test_adaptive_attachment_propagates_dimension_and_uses_signals(self):
+        model = self.create_model()
+        handle = self.provider.attach_irm(
+            model,
+            self.profile,
+            IRMSpec(
+                source_layer=0,
+                target_layers=(1,),
+                size_modifier=2,
+                signal_dimension=2,
+            ),
+        )
+
+        self.assertEqual(handle.module.signal_dimension, 2)
+        self.assertEqual(handle.module.network[0].in_features, 10)
+        with handle.use_context_signals(
+            torch.tensor([[0.2, 0.8]])
+        ):
+            output = model(input_ids=torch.tensor([[1, 2, 3]]))
+
+        self.assertEqual(output.logits.shape, torch.Size([1, 3, 32]))
+        self.assertEqual(
+            handle.module.diagnostics()["latest_deltas"].shape,
+            torch.Size([1, 3, 8, 1]),
+        )
+        self.assertIsNone(
+            handle.module.diagnostics()["context_signals"]
+        )
+
     def test_source_layer_can_also_be_a_target(self):
         model = self.create_model()
         handle = self.provider.attach_irm(

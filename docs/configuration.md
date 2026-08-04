@@ -142,8 +142,10 @@ expressed as requests so no adaptive execution can omit its context.
 
 Signal columns, enabled stratification, and requests require an `irm` section.
 Configuration files that omit `irm` retain their existing prompt-only behavior.
-The typed request contract is available now, but the inference entrypoint does not
-execute adaptive requests until adaptive runtime wiring is implemented.
+The injection module and handle can now execute a controlled model call with a
+validated context-signal tensor, but prepared datasets, training batches, and the
+inference entrypoint do not yet supply those values. Those entrypoint integrations
+remain separate adaptive tasks.
 
 Code that receives signal sequences outside YAML parsing can reuse
 `configuration.validate_context_signals`. It returns an immutable float tuple and

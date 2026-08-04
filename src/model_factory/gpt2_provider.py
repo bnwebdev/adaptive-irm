@@ -104,6 +104,7 @@ class GPT2Provider(ModelProvider):
             hidden_size=profile.hidden_size,
             target_layers=list(irm_spec.target_layers),
             size_modifier=irm_spec.size_modifier,
+            signal_dimension=irm_spec.signal_dimension,
         )
         model.transformer.irm = injection_module
 

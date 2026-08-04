@@ -28,7 +28,7 @@
    - Task 2: Compare GPT-2 base and IRM inference [TODO]
 4. Adaptive IRM Context Signals [IN PROGRESS]
    - Task 0: Define adaptive signal configuration [DONE]
-   - Task 1: Condition the IRM on context signals [TODO]
+   - Task 1: Condition the IRM on context signals [DONE]
    - Task 2: Prepare adaptive datasets [TODO]
    - Task 3: Train with adaptive signal batches [TODO]
    - Task 4: Run adaptive inference end to end [TODO]
