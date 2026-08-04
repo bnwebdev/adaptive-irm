@@ -118,9 +118,10 @@ data:
 ```
 
 `data.signal_stratification.enabled` defaults to `false`. It cannot be enabled
-for a zero-dimensional IRM or without configured signal columns. Task 0 only
-establishes this typed option; dataset preparation continues to use its current
-random split until adaptive dataset preparation is implemented.
+for a zero-dimensional IRM or without configured signal columns. When disabled,
+dataset preparation retains the seeded random split. When enabled, preparation
+uses the deterministic multilabel signal-aware behavior documented in
+`docs/data_pipeline.md`.
 
 Adaptive inference values use `inference.requests` instead of
 `inference.prompts`:
@@ -143,9 +144,10 @@ expressed as requests so no adaptive execution can omit its context.
 Signal columns, enabled stratification, and requests require an `irm` section.
 Configuration files that omit `irm` retain their existing prompt-only behavior.
 The injection module and handle can now execute a controlled model call with a
-validated context-signal tensor, but prepared datasets, training batches, and the
-inference entrypoint do not yet supply those values. Those entrypoint integrations
-remain separate adaptive tasks.
+validated context-signal tensor, and adaptive prepared datasets retain normalized
+vectors beside their tokenized rows. Training batches and the inference entrypoint
+do not yet supply those values to the model; those integrations remain separate
+adaptive tasks.
 
 Code that receives signal sequences outside YAML parsing can reuse
 `configuration.validate_context_signals`. It returns an immutable float tuple and

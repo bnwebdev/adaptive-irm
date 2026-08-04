@@ -20,8 +20,9 @@ The workflow expects:
 {data.directory}/{data.name}.csv
 ```
 
-The CSV must contain a `text` column. `load_source_dataset` reads that column and
-`split_dataset` uses scikit-learn `train_test_split` twice with random seed 42:
+The CSV must contain a `text` column. For an ordinary zero-signal experiment,
+`load_source_dataset` reads only that column and `split_dataset` uses scikit-learn
+`train_test_split` twice with random seed 42:
 
 ```text
 all rows
@@ -33,13 +34,50 @@ Splitting occurs in memory. The explicit workflow does not create intermediate
 split CSV files. A missing source file and a missing `text` column are reported by
 pandas before any tokenized output is written.
 
+For an adaptive experiment, `data.signal_columns` selects additional CSV columns
+in the exact order used by the IRM signal vector. Source loading converts each cell
+to a float and validates it as finite and within `[0, 1]`. Empty, boolean,
+non-numeric, non-finite, and out-of-range cells fail with their source row and
+column name. The complete source is validated before splitting or saving, so a
+validation failure creates no prepared split files. Unlisted CSV columns are
+ignored and signals are never reordered, filled, clamped, or inferred.
+
+Random splitting remains the default for adaptive data and produces the same
+seeded row membership as zero-signal preparation. Setting
+`data.signal_stratification.enabled: true` selects the deterministic signal-aware
+splitter. It derives multilabel features for each signal's inactive/active state,
+low/medium/high active range using fixed one-third and two-third boundaries, and
+the row's zero/one/multiple-active category. The splitter assigns these labels in
+the same two-stage 90/5/5 sizes while approximately preserving every derived
+marginal. It therefore handles all-zero, one-hot, intermediate-severity, and
+simultaneously active vectors without treating complete floating-point vectors as
+classes.
+
+Signal-aware splitting requires at least 20 rows and at least 20 occurrences of
+every derived group that appears. This ensures each five-percent split can receive
+approximately one example from the group. Undersized data or a rarer group raises
+an explicit error before any prepared output is written; it never falls back to
+random splitting.
+
 ## Tokenization and Saved Mapping
 
 `prepare_data` loads the validated configuration and asks `ModelFactory` for the
 tokenizer selected by `ModelSpec`. Tokenizer creation does not instantiate a
 language model. `DatasetPreparer` calls the tokenizer with
 `add_special_tokens=True` and `padding=False`. Each saved frame contains the source
-row index in `Index` and its token list in `Tokenized_Data`.
+row index in `Index` and its token list in `Tokenized_Data`. Zero-signal prepared
+frames retain exactly those two columns. Adaptive frames contain exactly one
+additional `Context_Signals` column holding the ordered normalized float tuple for
+the same source row:
+
+```text
+zero-signal: Index, Tokenized_Data
+adaptive:    Index, Tokenized_Data, Context_Signals
+```
+
+Splitting moves the source row and its vector together; tokenization does not sort,
+aggregate, duplicate, or independently shuffle signals. The training dataset does
+not consume `Context_Signals` until the adaptive batching task is implemented.
 
 Prepared paths are represented by `PreparedDatasetPaths`:
 

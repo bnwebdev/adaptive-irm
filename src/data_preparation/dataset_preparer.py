@@ -33,11 +33,17 @@ class DatasetPreparer:
         split_data = split_dataset(
             source_data,
             random_seed=DATA_SPLIT_RANDOM_SEED,
+            signal_stratification_enabled=(
+                data_spec.signal_stratification.enabled
+            ),
         )
         for split_name, split_frame in split_data.items():
             tokenized_frame = tokenize_dataframe(
                 dataframe=split_frame,
                 tokenizer=tokenizer,
+                include_context_signals=bool(
+                    data_spec.signal_columns
+                ),
             )
             save_tokenized_split(
                 dataframe=tokenized_frame,

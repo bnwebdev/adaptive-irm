@@ -10,11 +10,16 @@ import tokenize_data
 from configuration import ConfigurationError
 from configuration import DataSpec
 from configuration import ModelSpec
+from configuration import SignalStratificationSpec
 from data_preparation import build_prepared_dataset_paths
 from data_preparation import DatasetPreparer
 from data_preparation import MissingPreparedDatasetError
 from data_preparation import prepare_data
 from data_preparation import validate_prepared_data
+from data_preparation.build_signal_stratification_matrix import (
+    build_signal_stratification_matrix,
+)
+from data_preparation.data_constants import CONTEXT_SIGNALS_COLUMN
 from utils.parse_data_preparation_arguments import (
     parse_data_preparation_arguments,
 )
@@ -103,6 +108,396 @@ class DataPreparationTest(unittest.TestCase):
                 test_indexes,
                 {44, 45, 53, 70, 83},
             )
+
+    def test_zero_signal_preparation_preserves_exact_columns(self):
+        with TemporaryDirectory() as temporary_directory:
+            data_spec = DataSpec(
+                directory=Path(temporary_directory),
+                name="example",
+            )
+            pd.DataFrame(
+                {
+                    "text": [f"row {index}" for index in range(100)],
+                    "ignored": range(100),
+                }
+            ).to_csv(
+                data_spec.directory / "example.csv",
+                index=False,
+            )
+
+            prepared_paths = DatasetPreparer().prepare(
+                data_spec,
+                FakeTokenizer(),
+            )
+
+            for prepared_path in prepared_paths.as_tuple():
+                self.assertEqual(
+                    list(pd.read_pickle(prepared_path).columns),
+                    ["Index", "Tokenized_Data"],
+                )
+
+    def test_adaptive_preparation_preserves_configured_signal_order(self):
+        with TemporaryDirectory() as temporary_directory:
+            data_spec = DataSpec(
+                directory=Path(temporary_directory),
+                name="adaptive",
+                signal_columns=("severity_b", "severity_a"),
+            )
+            source_data = pd.DataFrame(
+                {
+                    "text": [f"row {index}" for index in range(100)],
+                    "severity_a": [index / 100 for index in range(100)],
+                    "severity_b": [
+                        (100 - index) / 100 for index in range(100)
+                    ],
+                    "ignored": range(100),
+                }
+            )
+            source_data.to_csv(
+                data_spec.directory / "adaptive.csv",
+                index=False,
+            )
+
+            prepared_paths = DatasetPreparer().prepare(
+                data_spec,
+                FakeTokenizer(),
+            )
+
+            prepared_frames = [
+                pd.read_pickle(prepared_path)
+                for prepared_path in prepared_paths.as_tuple()
+            ]
+            for prepared_frame in prepared_frames:
+                self.assertEqual(
+                    list(prepared_frame.columns),
+                    ["Index", "Tokenized_Data", "Context_Signals"],
+                )
+                for _, prepared_row in prepared_frame.iterrows():
+                    source_index = prepared_row["Index"]
+                    self.assertEqual(
+                        prepared_row["Context_Signals"],
+                        (
+                            float(source_data.loc[source_index, "severity_b"]),
+                            float(source_data.loc[source_index, "severity_a"]),
+                        ),
+                    )
+                    self.assertTrue(
+                        all(
+                            isinstance(value, float)
+                            for value in prepared_row["Context_Signals"]
+                        )
+                    )
+
+            self.assertEqual(
+                set().union(
+                    *(
+                        set(frame["Index"])
+                        for frame in prepared_frames
+                    )
+                ),
+                set(range(100)),
+            )
+
+    def test_disabled_signal_stratification_preserves_seeded_split(self):
+        with TemporaryDirectory() as temporary_directory:
+            data_spec = DataSpec(
+                directory=Path(temporary_directory),
+                name="adaptive",
+                signal_columns=("severity",),
+            )
+            pd.DataFrame(
+                {
+                    "text": [f"row {index}" for index in range(100)],
+                    "severity": [index / 100 for index in range(100)],
+                }
+            ).to_csv(
+                data_spec.directory / "adaptive.csv",
+                index=False,
+            )
+
+            prepared_paths = DatasetPreparer().prepare(
+                data_spec,
+                FakeTokenizer(),
+            )
+
+            self.assertEqual(
+                set(pd.read_pickle(prepared_paths.validation)["Index"]),
+                {32, 39, 48, 94, 96},
+            )
+            self.assertEqual(
+                set(pd.read_pickle(prepared_paths.test)["Index"]),
+                {44, 45, 53, 70, 83},
+            )
+
+    def test_enabled_signal_stratification_preserves_derived_marginals(self):
+        with TemporaryDirectory() as temporary_directory:
+            data_spec = DataSpec(
+                directory=Path(temporary_directory),
+                name="adaptive",
+                signal_columns=("flood", "wildfire", "hurricane"),
+                signal_stratification=SignalStratificationSpec(
+                    enabled=True
+                ),
+            )
+            signal_patterns = (
+                (0.0, 0.0, 0.0),
+                (0.2, 0.0, 0.0),
+                (0.0, 0.2, 0.0),
+                (0.0, 0.0, 0.2),
+                (0.5, 0.0, 0.0),
+                (0.8, 0.0, 0.5),
+            )
+            source_vectors = [
+                signal_pattern
+                for signal_pattern in signal_patterns
+                for _ in range(40)
+            ]
+            pd.DataFrame(
+                {
+                    "text": [
+                        f"row {index}" for index in range(len(source_vectors))
+                    ],
+                    "flood": [vector[0] for vector in source_vectors],
+                    "wildfire": [vector[1] for vector in source_vectors],
+                    "hurricane": [vector[2] for vector in source_vectors],
+                }
+            ).to_csv(
+                data_spec.directory / "adaptive.csv",
+                index=False,
+            )
+
+            prepared_paths = DatasetPreparer().prepare(
+                data_spec,
+                FakeTokenizer(),
+            )
+
+            prepared_frames = [
+                pd.read_pickle(prepared_path)
+                for prepared_path in prepared_paths.as_tuple()
+            ]
+            self.assertEqual(
+                [len(frame) for frame in prepared_frames],
+                [215, 13, 12],
+            )
+            complete_frame = pd.concat(prepared_frames)
+            complete_features = build_signal_stratification_matrix(
+                complete_frame[CONTEXT_SIGNALS_COLUMN]
+            )
+            for prepared_frame in prepared_frames:
+                split_features = build_signal_stratification_matrix(
+                    prepared_frame[CONTEXT_SIGNALS_COLUMN]
+                ).reindex(
+                    columns=complete_features.columns,
+                    fill_value=False,
+                )
+                for feature_name in complete_features.columns:
+                    self.assertAlmostEqual(
+                        split_features[feature_name].mean(),
+                        complete_features[feature_name].mean(),
+                        delta=0.08,
+                    )
+
+            prepared_vectors = set(
+                complete_frame[CONTEXT_SIGNALS_COLUMN]
+            )
+            for signal_pattern in signal_patterns:
+                self.assertIn(signal_pattern, prepared_vectors)
+
+            DatasetPreparer().prepare(
+                data_spec,
+                FakeTokenizer(),
+                force=True,
+            )
+            repeated_frames = [
+                pd.read_pickle(prepared_path)
+                for prepared_path in prepared_paths.as_tuple()
+            ]
+            self.assertEqual(
+                [list(frame["Index"]) for frame in repeated_frames],
+                [list(frame["Index"]) for frame in prepared_frames],
+            )
+
+    def test_rare_signal_group_fails_before_writing_outputs(self):
+        with TemporaryDirectory() as temporary_directory:
+            data_spec = DataSpec(
+                directory=Path(temporary_directory),
+                name="adaptive",
+                signal_columns=("severity",),
+                signal_stratification=SignalStratificationSpec(
+                    enabled=True
+                ),
+            )
+            pd.DataFrame(
+                {
+                    "text": [f"row {index}" for index in range(100)],
+                    "severity": [0.0] * 99 + [0.5],
+                }
+            ).to_csv(
+                data_spec.directory / "adaptive.csv",
+                index=False,
+            )
+            prepared_paths = build_prepared_dataset_paths(data_spec)
+
+            with self.assertRaisesRegex(
+                ValueError,
+                "occur fewer than 20 times",
+            ):
+                DatasetPreparer().prepare(
+                    data_spec,
+                    FakeTokenizer(),
+                )
+
+            self.assertTrue(
+                all(
+                    not path.exists()
+                    for path in prepared_paths.as_tuple()
+                )
+            )
+
+    def test_signal_stratification_rejects_undersized_dataset(self):
+        with TemporaryDirectory() as temporary_directory:
+            data_spec = DataSpec(
+                directory=Path(temporary_directory),
+                name="adaptive",
+                signal_columns=("severity",),
+                signal_stratification=SignalStratificationSpec(
+                    enabled=True
+                ),
+            )
+            pd.DataFrame(
+                {
+                    "text": [f"row {index}" for index in range(19)],
+                    "severity": [0.0] * 19,
+                }
+            ).to_csv(
+                data_spec.directory / "adaptive.csv",
+                index=False,
+            )
+            prepared_paths = build_prepared_dataset_paths(data_spec)
+
+            with self.assertRaisesRegex(
+                ValueError,
+                "requires at least 20 rows; received 19",
+            ):
+                DatasetPreparer().prepare(
+                    data_spec,
+                    FakeTokenizer(),
+                )
+
+            self.assertTrue(
+                all(
+                    not path.exists()
+                    for path in prepared_paths.as_tuple()
+                )
+            )
+
+    def test_invalid_adaptive_values_fail_before_writing_outputs(self):
+        invalid_cases = (
+            ("", "finite values"),
+            ("true", "numeric values"),
+            ("not-a-number", "numeric values"),
+            ("nan", "numeric values"),
+            ("inf", "finite values"),
+            ("-0.1", "between 0 and 1"),
+            ("1.1", "between 0 and 1"),
+        )
+
+        for invalid_value, error_pattern in invalid_cases:
+            with self.subTest(invalid_value=invalid_value):
+                with TemporaryDirectory() as temporary_directory:
+                    data_spec = DataSpec(
+                        directory=Path(temporary_directory),
+                        name="adaptive",
+                        signal_columns=("severity",),
+                    )
+                    pd.DataFrame(
+                        {
+                            "text": [
+                                f"row {index}" for index in range(100)
+                            ],
+                            "severity": ["0.5"] * 100,
+                        }
+                    ).to_csv(
+                        data_spec.directory / "adaptive.csv",
+                        index=False,
+                    )
+                    source_path = data_spec.directory / "adaptive.csv"
+                    source_lines = source_path.read_text(
+                        encoding="utf-8"
+                    ).splitlines()
+                    source_lines[7] = f"row 6,{invalid_value}"
+                    source_path.write_text(
+                        "\n".join(source_lines) + "\n",
+                        encoding="utf-8",
+                    )
+                    prepared_paths = build_prepared_dataset_paths(data_spec)
+
+                    with self.assertRaisesRegex(
+                        ConfigurationError,
+                        (
+                            "source row 6 signal column 'severity'.*"
+                            f"{error_pattern}"
+                        ),
+                    ):
+                        DatasetPreparer().prepare(
+                            data_spec,
+                            FakeTokenizer(),
+                        )
+
+                    self.assertTrue(
+                        all(
+                            not path.exists()
+                            for path in prepared_paths.as_tuple()
+                        )
+                    )
+
+    def test_missing_configured_signal_column_names_column_in_error(self):
+        with TemporaryDirectory() as temporary_directory:
+            data_spec = DataSpec(
+                directory=Path(temporary_directory),
+                name="adaptive",
+                signal_columns=("missing_signal",),
+            )
+            pd.DataFrame(
+                {"text": [f"row {index}" for index in range(100)]}
+            ).to_csv(
+                data_spec.directory / "adaptive.csv",
+                index=False,
+            )
+            prepared_paths = build_prepared_dataset_paths(data_spec)
+
+            with self.assertRaisesRegex(ValueError, "missing_signal"):
+                DatasetPreparer().prepare(
+                    data_spec,
+                    FakeTokenizer(),
+                )
+
+            self.assertTrue(
+                all(
+                    not path.exists()
+                    for path in prepared_paths.as_tuple()
+                )
+            )
+
+    def test_missing_text_column_names_column_in_error(self):
+        with TemporaryDirectory() as temporary_directory:
+            data_spec = DataSpec(
+                directory=Path(temporary_directory),
+                name="adaptive",
+                signal_columns=("severity",),
+            )
+            pd.DataFrame(
+                {"severity": [0.0 for _ in range(100)]}
+            ).to_csv(
+                data_spec.directory / "adaptive.csv",
+                index=False,
+            )
+
+            with self.assertRaisesRegex(ValueError, "text"):
+                DatasetPreparer().prepare(
+                    data_spec,
+                    FakeTokenizer(),
+                )
 
     @patch(
         "data_preparation.dataset_preparer.load_source_dataset"

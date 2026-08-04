@@ -99,6 +99,32 @@ python src/tokenize_data.py configs/example.yaml
 Preparation reuses a complete set of prepared files. Pass `--force` to rebuild
 all three splits.
 
+Adaptive preparation selects ordered context values from explicitly configured
+CSV columns. For example:
+
+```yaml
+irm:
+  source_layer: 0
+  target_layers: [1]
+  signal_dimension: 3
+
+data:
+  directory: datasets/crises
+  name: crisis_prompts
+  signal_columns: [flood, wildfire, hurricane]
+  signal_stratification:
+    enabled: true
+```
+
+The corresponding CSV must contain `text`, `flood`, `wildfire`, and `hurricane`.
+Every signal must be finite and within `[0, 1]`. Adaptive pickles add an ordered
+`Context_Signals` vector beside each row's `Index` and `Tokenized_Data`; ordinary
+zero-signal preparation keeps the existing two-column schema. Signal-aware
+splitting is optional and approximately preserves per-signal activity, coarse
+severity ranges, and zero/one/multiple-active proportions across the 90/5/5
+splits. It fails explicitly when the dataset or a derived group is too rare for
+the five-percent splits.
+
 ### 5. Train the IRM
 
 ```bash
