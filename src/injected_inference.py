@@ -3,6 +3,9 @@ import torch
 from checkpoints import CheckpointIO
 from configuration import load_experiment_config
 from inference import InferenceRunner
+from inference.resolve_generation_requests import (
+    resolve_generation_requests,
+)
 from model_factory import create_model_factory
 from model_factory import ModelVariant
 from utils.parse_inference_arguments import (
@@ -20,15 +23,32 @@ def main() -> None:
             "inference configuration is required"
         )
 
-    prompts = (
-        tuple(arguments.prompts)
-        if arguments.prompts
-        else configuration.inference.prompts
+    if arguments.variant != "base":
+        if configuration.irm is None:
+            raise ValueError(
+                "irm configuration is required for IRM inference"
+            )
+        if configuration.irm.checkpoint_path is None:
+            raise ValueError(
+                "irm.checkpoint_path is required for IRM inference"
+            )
+
+    signal_dimension = (
+        configuration.irm.signal_dimension
+        if configuration.irm is not None
+        else 0
     )
-    if not prompts:
+    requests = resolve_generation_requests(
+        inference_spec=configuration.inference,
+        command_prompts=arguments.prompts,
+        command_signal_vectors=arguments.signal_vectors,
+        signal_dimension=signal_dimension,
+        variant=arguments.variant,
+    )
+    if not requests:
         raise ValueError(
-            "At least one prompt is required through inference.prompts "
-            "or --prompt"
+            "At least one request is required through inference.prompts, "
+            "inference.requests, or --prompt"
         )
 
     model_factory = create_model_factory()
@@ -50,7 +70,7 @@ def main() -> None:
             )
         results = inference_runner.generate(
             base_bundle,
-            prompts,
+            requests,
             configuration.inference,
             device,
         )
@@ -60,15 +80,6 @@ def main() -> None:
                 f"{result.generated_text}"
             )
         return
-
-    if configuration.irm is None:
-        raise ValueError(
-            "irm configuration is required for IRM inference"
-        )
-    if configuration.irm.checkpoint_path is None:
-        raise ValueError(
-            "irm.checkpoint_path is required for IRM inference"
-        )
 
     irm_bundle = model_factory.create_bundle(
         configuration.model,
@@ -83,7 +94,7 @@ def main() -> None:
     if arguments.variant == "irm":
         results = inference_runner.generate(
             irm_bundle,
-            prompts,
+            requests,
             configuration.inference,
             device,
         )
@@ -106,7 +117,7 @@ def main() -> None:
     comparisons = inference_runner.compare(
         base_bundle,
         irm_bundle,
-        prompts,
+        requests,
         configuration.inference,
         device,
     )

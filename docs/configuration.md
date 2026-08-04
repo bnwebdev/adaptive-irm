@@ -36,7 +36,10 @@ missing. Training requires `irm`, `data`, and `training` and names any missing
 section before construction. The minimal example is
 `configs/experiment.example.yaml`; a complete Llama preparation and training
 example is `configs/training.example.yaml`; and the complete GPT-2 workflow
-example is `configs/gpt2.example.yaml`. The paper-informed
+example is `configs/gpt2.example.yaml`. The generic
+`configs/adaptive_irm.example.yaml` demonstrates three ordered context signals,
+signal-aware data splitting, and multiple adaptive inference requests. The
+paper-informed
 `configs/gpt2_anger_60k_all_layers.yaml` configuration uses the checked-in angry
 60k dataset and injects into every GPT-2 transformer block; its experimental
 rationale and evaluation procedure are documented in
@@ -84,8 +87,9 @@ sections. Setup, data preparation, training, and every inference mode pass
 `ModelFactory.create_tokenizer`; it does not create a base or IRM model. Training
 separately passes `IRMSpec` for IRM attachment and sends the remaining typed
 sections only to their corresponding runner components. Inference generation
-settings and configured prompts come from
-`InferenceSpec`; repeated command-line `--prompt` values override its prompt tuple.
+settings and configured prompts or requests come from `InferenceSpec`; repeated
+command-line `--prompt` and positionally paired `--signals` values provide
+overrides.
 IRM inference also passes `IRMSpec` to bundle construction and requires
 `irm.checkpoint_path`. A setup checkpoint operation requires `model.weights_path`;
 base inference loads it when supplied.
@@ -146,8 +150,9 @@ Configuration files that omit `irm` retain their existing prompt-only behavior.
 The injection module and handle can now execute a controlled model call with a
 validated context-signal tensor, and adaptive prepared datasets retain normalized
 vectors beside their tokenized rows. Training batches supply those matrices to
-each training and validation forward. The inference entrypoint does not yet execute
-adaptive requests; that integration remains a separate adaptive task.
+each training and validation forward. The inference entrypoint supplies one
+request vector across the complete generation call and clears it before the next
+request.
 
 Code that receives signal sequences outside YAML parsing can reuse
 `configuration.validate_context_signals`. It returns an immutable float tuple and

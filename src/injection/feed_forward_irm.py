@@ -46,6 +46,9 @@ class FeedForwardIRM(InjectionModule):
             ),
         )
 
+    def context_signal_dimension(self) -> int:
+        return self.signal_dimension
+
     def bind_context_signals(
         self,
         context_signals: torch.Tensor | None,

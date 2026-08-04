@@ -163,6 +163,30 @@ class ExperimentConfigurationTest(unittest.TestCase):
         self.assertEqual(request.prompt, "Assess the conditions.")
         self.assertEqual(request.context_signals, (0.8, 0.0, 0.3))
 
+    def test_checked_in_adaptive_example_loads_end_to_end_contract(self):
+        configuration = load_experiment_config(
+            Path("configs/adaptive_irm.example.yaml")
+        )
+
+        self.assertEqual(configuration.model.provider, "gpt2")
+        self.assertEqual(configuration.irm.signal_dimension, 3)
+        self.assertEqual(
+            configuration.data.signal_columns,
+            (
+                "context_signal_a",
+                "context_signal_b",
+                "context_signal_c",
+            ),
+        )
+        self.assertTrue(
+            configuration.data.signal_stratification.enabled
+        )
+        self.assertEqual(len(configuration.inference.requests), 2)
+        self.assertEqual(
+            configuration.inference.requests[0].context_signals,
+            (0.8, 0.0, 0.3),
+        )
+
     def test_invalid_signal_dimensions_are_rejected(self):
         for value in (-1, True, "3", 1.5):
             with self.subTest(value=value):

@@ -1,13 +1,23 @@
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
+from unittest.mock import patch
 
 import torch
 from transformers import BatchEncoding
+from transformers import GPT2Config
+from transformers import GPT2LMHeadModel
 
+from configuration import GenerationRequest
 from configuration import InferenceSpec
+from configuration import IRMSpec
+from injection import FeedForwardIRM
+from injection import InjectionHandle
 from inference import InferenceRunner
+from model_factory import GPT2Provider
+from model_factory import ModelBundle
 from model_factory import ModelVariant
+from model_profiles import ResolvedModelProfile
 
 
 class InferenceRunnerTest(unittest.TestCase):
@@ -21,6 +31,7 @@ class InferenceRunnerTest(unittest.TestCase):
             prompts=("configured prompt",),
         )
         self.device = torch.device("cpu")
+        self.requests = (GenerationRequest("same prompt"),)
 
     def test_generate_supports_base_mode(self):
         bundle = self.create_bundle(
@@ -30,7 +41,7 @@ class InferenceRunnerTest(unittest.TestCase):
 
         results = InferenceRunner().generate(
             bundle,
-            ("same prompt",),
+            self.requests,
             self.inference_spec,
             self.device,
         )
@@ -70,14 +81,9 @@ class InferenceRunnerTest(unittest.TestCase):
             ModelVariant.IRM,
             "irm text",
         )
-        bundle.injection = Mock()
-        bundle.injection.diagnostics.return_value = {
-            "enabled": True,
-        }
-
         results = InferenceRunner().generate(
             bundle,
-            ("same prompt",),
+            self.requests,
             self.inference_spec,
             self.device,
         )
@@ -85,7 +91,10 @@ class InferenceRunnerTest(unittest.TestCase):
         self.assertEqual(results[0].variant, ModelVariant.IRM)
         self.assertEqual(
             results[0].injection_diagnostics,
-            {"enabled": True},
+            {
+                "latest_deltas": None,
+                "context_signals": None,
+            },
         )
 
     def test_generate_accepts_exact_maximum_sequence_length(self):
@@ -97,7 +106,7 @@ class InferenceRunnerTest(unittest.TestCase):
 
         InferenceRunner().generate(
             bundle,
-            ("same prompt",),
+            self.requests,
             self.inference_spec,
             self.device,
         )
@@ -118,7 +127,7 @@ class InferenceRunnerTest(unittest.TestCase):
         ):
             InferenceRunner().generate(
                 bundle,
-                ("same prompt",),
+                self.requests,
                 self.inference_spec,
                 self.device,
             )
@@ -138,7 +147,7 @@ class InferenceRunnerTest(unittest.TestCase):
         comparisons = InferenceRunner().compare(
             base_bundle,
             irm_bundle,
-            ("same prompt",),
+            self.requests,
             self.inference_spec,
             self.device,
         )
@@ -194,13 +203,202 @@ class InferenceRunnerTest(unittest.TestCase):
             InferenceRunner().compare(
                 base_bundle,
                 irm_bundle,
-                ("prompt",),
+                (GenerationRequest("prompt"),),
                 self.inference_spec,
                 self.device,
             )
 
+    def test_adaptive_requests_bind_each_vector_sequentially(self):
+        bundle = self.create_bundle(
+            ModelVariant.IRM,
+            "irm text",
+            signal_dimension=2,
+        )
+        requests = (
+            GenerationRequest("first", (0.2, 0.8)),
+            GenerationRequest("second", (0.9, 0.1)),
+        )
+
+        with patch.object(
+            bundle.injection.module,
+            "bind_context_signals",
+            wraps=bundle.injection.module.bind_context_signals,
+        ) as bind_context_signals:
+            results = InferenceRunner().generate(
+                bundle,
+                requests,
+                self.inference_spec,
+                self.device,
+            )
+
+        self.assertEqual([result.prompt for result in results], ["first", "second"])
+        self.assertEqual(bind_context_signals.call_count, 2)
+        torch.testing.assert_close(
+            bind_context_signals.call_args_list[0].args[0],
+            torch.tensor([[0.2, 0.8]]),
+        )
+        torch.testing.assert_close(
+            bind_context_signals.call_args_list[1].args[0],
+            torch.tensor([[0.9, 0.1]]),
+        )
+        self.assertIsNone(
+            bundle.injection.diagnostics()["context_signals"]
+        )
+
+    def test_adaptive_generation_failure_clears_context(self):
+        bundle = self.create_bundle(
+            ModelVariant.IRM,
+            "irm text",
+            signal_dimension=2,
+        )
+        bundle.model.generate.side_effect = RuntimeError(
+            "generation failure"
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "generation failure"):
+            InferenceRunner().generate(
+                bundle,
+                (GenerationRequest("prompt", (0.2, 0.8)),),
+                self.inference_spec,
+                self.device,
+            )
+
+        self.assertIsNone(
+            bundle.injection.diagnostics()["context_signals"]
+        )
+
+    def test_base_generation_rejects_nonempty_context_signals(self):
+        bundle = self.create_bundle(ModelVariant.BASE, "base text")
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "inference request 0 signals must contain exactly 0 values",
+        ):
+            InferenceRunner().generate(
+                bundle,
+                (GenerationRequest("prompt", (0.5,)),),
+                self.inference_spec,
+                self.device,
+            )
+
+        bundle.model.generate.assert_not_called()
+
+    def test_compare_delivers_signals_only_to_irm_branch(self):
+        base_bundle = self.create_bundle(ModelVariant.BASE, "base text")
+        irm_bundle = self.create_bundle(
+            ModelVariant.IRM,
+            "irm text",
+            signal_dimension=2,
+        )
+        request = GenerationRequest("same prompt", (0.2, 0.8))
+
+        with patch.object(
+            irm_bundle.injection.module,
+            "bind_context_signals",
+            wraps=irm_bundle.injection.module.bind_context_signals,
+        ) as bind_context_signals:
+            comparisons = InferenceRunner().compare(
+                base_bundle,
+                irm_bundle,
+                (request,),
+                self.inference_spec,
+                self.device,
+            )
+
+        self.assertEqual(comparisons[0].prompt, request.prompt)
+        torch.testing.assert_close(
+            bind_context_signals.call_args.args[0],
+            torch.tensor([[0.2, 0.8]]),
+        )
+        self.assertIsNone(base_bundle.injection)
+        torch.testing.assert_close(
+            base_bundle.model.generate.call_args.kwargs["input_ids"],
+            irm_bundle.model.generate.call_args.kwargs["input_ids"],
+        )
+
+    def test_cached_generation_keeps_signals_across_internal_forwards(self):
+        profile = ResolvedModelProfile(
+            provider="gpt2",
+            name="tiny",
+            model_id="unused",
+            tokenizer_id="unused",
+            architecture_overrides={
+                "hidden_size": 8,
+                "num_hidden_layers": 2,
+                "num_attention_heads": 2,
+                "max_position_embeddings": 16,
+                "vocab_size": 32,
+            },
+        )
+        model = GPT2LMHeadModel(
+            GPT2Config(
+                vocab_size=32,
+                n_positions=16,
+                n_embd=8,
+                n_layer=2,
+                n_head=2,
+                eos_token_id=31,
+                pad_token_id=31,
+            )
+        )
+        injection = GPT2Provider(Mock()).attach_irm(
+            model,
+            profile,
+            IRMSpec(
+                source_layer=0,
+                target_layers=(1,),
+                size_modifier=1,
+                signal_dimension=2,
+            ),
+        )
+        tokenizer = Mock(pad_token_id=31)
+        tokenizer.return_value = BatchEncoding(
+            {"input_ids": torch.tensor([[1, 2, 3]])}
+        )
+        tokenizer.decode.return_value = "generated"
+        bundle = ModelBundle(
+            model=model,
+            tokenizer=tokenizer,
+            profile=profile,
+            variant=ModelVariant.IRM,
+            maximum_sequence_length=16,
+            injection=injection,
+        )
+        observed_context_signals = []
+        original_compute = injection.module.compute
+
+        def observe_compute(source_hidden_states):
+            observed_context_signals.append(
+                injection.diagnostics()["context_signals"].detach().clone()
+            )
+            original_compute(source_hidden_states)
+
+        with patch.object(
+            injection.module,
+            "compute",
+            side_effect=observe_compute,
+        ):
+            InferenceRunner().generate(
+                bundle,
+                (GenerationRequest("prompt", (0.3, 0.7)),),
+                InferenceSpec(max_new_tokens=2, do_sample=False),
+                self.device,
+            )
+
+        self.assertGreaterEqual(len(observed_context_signals), 2)
+        for observed_signals in observed_context_signals:
+            torch.testing.assert_close(
+                observed_signals,
+                torch.tensor([[0.3, 0.7]]),
+            )
+        self.assertIsNone(injection.diagnostics()["context_signals"])
+
     @staticmethod
-    def create_bundle(variant, decoded_text):
+    def create_bundle(
+        variant,
+        decoded_text,
+        signal_dimension=0,
+    ):
         model = Mock()
         model.generate.return_value = torch.tensor([[1, 2, 3]])
         tokenizer = Mock()
@@ -211,6 +409,16 @@ class InferenceRunnerTest(unittest.TestCase):
             }
         )
         tokenizer.decode.return_value = decoded_text
+        injection = None
+        if variant == ModelVariant.IRM:
+            injection = InjectionHandle(
+                FeedForwardIRM(
+                    hidden_size=2,
+                    target_layers=[0],
+                    size_modifier=1,
+                    signal_dimension=signal_dimension,
+                )
+            )
         return SimpleNamespace(
             model=model,
             tokenizer=tokenizer,
@@ -220,7 +428,7 @@ class InferenceRunnerTest(unittest.TestCase):
             ),
             variant=variant,
             maximum_sequence_length=9,
-            injection=None,
+            injection=injection,
         )
 
 

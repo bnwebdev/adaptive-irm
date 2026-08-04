@@ -1,8 +1,11 @@
 from collections.abc import Sequence
+from contextlib import nullcontext
 
 import torch
 
+from configuration import GenerationRequest
 from configuration import InferenceSpec
+from configuration import validate_context_signals
 from inference.build_generation_result import (
     build_generation_result,
 )
@@ -17,7 +20,7 @@ class InferenceRunner:
     def generate(
         self,
         model_bundle: ModelBundle,
-        prompts: Sequence[str],
+        requests: Sequence[GenerationRequest],
         inference_spec: InferenceSpec,
         device: torch.device,
     ) -> list[GenerationResult]:
@@ -39,10 +42,26 @@ class InferenceRunner:
             }
         )
 
+        injection = None
+        if model_bundle.variant == ModelVariant.IRM:
+            injection = model_bundle.injection
+            if injection is None:
+                raise ValueError(
+                    "IRM generation requires an injection handle"
+                )
+            signal_dimension = injection.signal_dimension
+        else:
+            signal_dimension = 0
+
         results = []
-        for prompt in prompts:
+        for request_index, request in enumerate(requests):
+            context_signals = validate_context_signals(
+                request.context_signals,
+                expected_dimension=signal_dimension,
+                location=f"inference request {request_index} signals",
+            )
             tokenized_prompt = model_bundle.tokenizer(
-                prompt,
+                request.prompt,
                 return_tensors="pt",
             ).to(device)
             prompt_token_count = tokenized_prompt["input_ids"].shape[-1]
@@ -57,7 +76,23 @@ class InferenceRunner:
                     f"length is {model_bundle.maximum_sequence_length}"
                 )
 
-            with torch.no_grad():
+            context_signal_tensor = (
+                torch.tensor(
+                    [context_signals],
+                    dtype=torch.float32,
+                    device=device,
+                )
+                if signal_dimension > 0
+                else None
+            )
+            signal_scope = (
+                injection.use_context_signals(
+                    context_signal_tensor
+                )
+                if injection is not None
+                else nullcontext()
+            )
+            with signal_scope, torch.no_grad():
                 generated_ids = model_bundle.model.generate(
                     **tokenized_prompt,
                     **generation_arguments,
@@ -71,7 +106,7 @@ class InferenceRunner:
             results.append(
                 build_generation_result(
                     model_bundle,
-                    prompt,
+                    request.prompt,
                     generated_text,
                     generated_token_ids,
                 )
@@ -83,7 +118,7 @@ class InferenceRunner:
         self,
         base_bundle: ModelBundle,
         irm_bundle: ModelBundle,
-        prompts: Sequence[str],
+        requests: Sequence[GenerationRequest],
         inference_spec: InferenceSpec,
         device: torch.device,
     ) -> list[ComparisonResult]:
@@ -100,27 +135,31 @@ class InferenceRunner:
                 "Base and IRM comparison requires the same profile"
             )
 
+        base_requests = tuple(
+            GenerationRequest(prompt=request.prompt)
+            for request in requests
+        )
         base_results = self.generate(
             base_bundle,
-            prompts,
+            base_requests,
             inference_spec,
             device,
         )
         irm_results = self.generate(
             irm_bundle,
-            prompts,
+            requests,
             inference_spec,
             device,
         )
 
         return [
             ComparisonResult(
-                prompt=prompt,
+                prompt=request.prompt,
                 base_result=base_result,
                 irm_result=irm_result,
             )
-            for prompt, base_result, irm_result in zip(
-                prompts,
+            for request, base_result, irm_result in zip(
+                requests,
                 base_results,
                 irm_results,
             )

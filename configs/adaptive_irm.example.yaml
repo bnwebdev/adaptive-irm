@@ -1,0 +1,37 @@
+model:
+  provider: gpt2
+  profile: gpt2_base
+  weights_path: default_checkpoints/gpt2.ckpt
+  maximum_sequence_length: 128
+
+irm:
+  source_layer: 0
+  target_layers:
+    - 1
+  signal_dimension: 3
+  checkpoint_path: runs/adaptive_irm/checkpoints/model.ckpt
+
+data:
+  directory: datasets/adaptive_example
+  name: adaptive_prompts
+  signal_columns:
+    - context_signal_a
+    - context_signal_b
+    - context_signal_c
+  signal_stratification:
+    enabled: true
+
+training: {}
+
+inference:
+  max_new_tokens: 32
+  do_sample: false
+  requests:
+    - prompt: "Describe the situation for the supplied context."
+      signals: [0.8, 0.0, 0.3]
+    - prompt: "Describe the situation for the supplied context."
+      signals: [0.0, 0.6, 0.1]
+
+output:
+  root_directory: runs/adaptive_irm
+  experiment_name: adaptive_irm

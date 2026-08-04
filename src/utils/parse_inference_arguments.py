@@ -27,4 +27,13 @@ def parse_inference_arguments(
             "prompts; overrides configured prompts."
         ),
     )
+    argument_parser.add_argument(
+        "--signals",
+        action="append",
+        dest="signal_vectors",
+        help=(
+            "Comma-separated context signal vector paired positionally "
+            "with a repeated --prompt."
+        ),
+    )
     return argument_parser.parse_args(arguments)

@@ -26,12 +26,12 @@
    - Task 0: Prepare GPT-2 assets and anger dataset [DONE]
    - Task 1: Train the GPT-2 anger IRM [TODO]
    - Task 2: Compare GPT-2 base and IRM inference [TODO]
-4. Adaptive IRM Context Signals [IN PROGRESS]
+4. Adaptive IRM Context Signals [DONE]
    - Task 0: Define adaptive signal configuration [DONE]
    - Task 1: Condition the IRM on context signals [DONE]
    - Task 2: Prepare adaptive datasets [DONE]
    - Task 3: Train with adaptive signal batches [DONE]
-   - Task 4: Run adaptive inference end to end [TODO]
+   - Task 4: Run adaptive inference end to end [DONE]
 
 ## Actual In-Progress Task
 

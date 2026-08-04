@@ -18,7 +18,7 @@ python3 src/injected_inference.py \
   --variant compare
 ```
 
-`--prompt` may be repeated to override `inference.prompts`:
+`--prompt` may be repeated to override zero-signal `inference.prompts`:
 
 ```bash
 python3 src/injected_inference.py \
@@ -43,16 +43,47 @@ whose resolved profile names differ.
 CUDA is selected when `torch.cuda.is_available()` is true; otherwise inference uses
 CPU.
 
+Adaptive IRM and compare modes consume `inference.requests`, where every prompt
+has an ordered vector matching `irm.signal_dimension`. Command-line adaptive
+overrides pair repeated options positionally:
+
+```bash
+python3 src/injected_inference.py \
+  configs/adaptive_irm.example.yaml \
+  --variant irm \
+  --prompt "Assess first conditions" \
+  --signals 0.8,0.0,0.3 \
+  --prompt "Assess second conditions" \
+  --signals 0.0,0.6,0.1
+```
+
+Adaptive IRM/compare overrides require exactly one `--signals` occurrence per
+`--prompt`. Each comma-separated value is validated as finite and within `[0, 1]`,
+and errors identify the request index. `--signals` without `--prompt`, malformed
+pairs, and signal arguments for a zero-signal experiment are rejected. Base mode
+continues to accept prompt-only overrides, including when inspecting an adaptive
+experiment, but rejects configured or command-line non-empty signals.
+
 ## Shared Generation
 
-`InferenceRunner` operates only on `ModelBundle`. For every prompt it:
+`InferenceRunner` operates only on `ModelBundle` and ordered `GenerationRequest`
+values. Existing prompt tuples are converted to empty-signal requests by the
+entrypoint compatibility adapter. For every request it:
 
 1. moves the model and tokenized prompt to the selected device;
-2. calls the public tokenizer interface with `return_tensors="pt"`;
-3. verifies that prompt tokens plus `max_new_tokens` do not exceed the bundle's
+2. validates the signal count against the bundle injection dimension;
+3. calls the public tokenizer interface with `return_tensors="pt"`;
+4. verifies that prompt tokens plus `max_new_tokens` do not exceed the bundle's
    effective sequence length;
-4. runs `model.generate()` under `torch.no_grad()`; and
-5. decodes the first generated row with `skip_special_tokens=True`.
+5. creates one floating signal tensor with shape `[1, signal_dimension]`;
+6. runs `model.generate()` under `torch.no_grad()` and one injection signal scope;
+   and
+7. decodes the first generated row with `skip_special_tokens=True`.
+
+The scope encloses the complete Hugging Face generation call, including every
+incremental forward made by cached generation. It exits before the next request
+and clears context after success or failure. Zero-signal IRM requests bind `None`.
+Base requests carry no signals and open no injection scope.
 
 An exact-boundary request is valid. An overflow raises `ValueError` before
 generation and reports the prompt count, requested new-token count, total, and
@@ -76,13 +107,16 @@ model.generate(
 ```
 
 Arguments whose configured value is `None` are omitted. Comparison calls the same
-runner for both bundles with the same prompts and `InferenceSpec`, so the base and
-IRM branches receive identical generation settings.
+runner for both bundles with identical prompt text and `InferenceSpec`. Its base
+branch receives derived empty-signal requests, while its IRM branch receives the
+original vectors, so generation settings and token inputs remain comparable without
+passing adaptive context into the base model.
 
 Each generation returns an immutable `GenerationResult` containing the variant,
 prompt, decoded text, generated token IDs, and optional injection diagnostics.
 Base diagnostics are `None`; IRM diagnostics come through the bundle's public
-`InjectionHandle`. Compare mode pairs these values in immutable
+`InjectionHandle` after its request scope has exited, so they never retain the
+transient signal tensor. Compare mode pairs these values in immutable
 `ComparisonResult` objects. Printed results start with `[base]` or `[irm]`.
 
 The legacy hardcoded prompt list, named `hf_load`/`static_load`/`irm_load` branches,

@@ -4,15 +4,21 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import ANY
 from unittest.mock import Mock
 from unittest.mock import patch
 
 import injected_inference
+from configuration import ConfigurationError
+from configuration import GenerationRequest
 from configuration import InferenceSpec
 from configuration import IRMSpec
 from configuration import ModelSpec
 from inference import ComparisonResult
 from inference import GenerationResult
+from inference.resolve_generation_requests import (
+    resolve_generation_requests,
+)
 from model_factory import ModelVariant
 from utils.parse_inference_arguments import (
     parse_inference_arguments,
@@ -31,6 +37,10 @@ class InferenceEntrypointTest(unittest.TestCase):
                     "first",
                     "--prompt",
                     "second",
+                    "--signals",
+                    "0.2,0.8",
+                    "--signals",
+                    "0.9,0.1",
                 ]
             )
 
@@ -42,6 +52,10 @@ class InferenceEntrypointTest(unittest.TestCase):
             self.assertEqual(
                 arguments.prompts,
                 ["first", "second"],
+            )
+            self.assertEqual(
+                arguments.signal_vectors,
+                ["0.2,0.8", "0.9,0.1"],
             )
 
     @patch("injected_inference.torch.cuda.is_available")
@@ -64,6 +78,7 @@ class InferenceEntrypointTest(unittest.TestCase):
             configuration_path=Path("experiment.yaml"),
             variant="base",
             prompts=["CLI prompt"],
+            signal_vectors=None,
         )
         load_configuration.return_value = configuration
         base_bundle = Mock()
@@ -93,6 +108,13 @@ class InferenceEntrypointTest(unittest.TestCase):
             base_bundle,
             configuration.model.weights_path,
         )
+        generated_requests = (
+            inference_runner_class.return_value.generate.call_args.args[1]
+        )
+        self.assertEqual(
+            generated_requests,
+            (GenerationRequest("CLI prompt"),),
+        )
 
     @patch("injected_inference.torch.cuda.is_available")
     @patch("injected_inference.InferenceRunner")
@@ -114,6 +136,7 @@ class InferenceEntrypointTest(unittest.TestCase):
             configuration_path=Path("experiment.yaml"),
             variant="compare",
             prompts=None,
+            signal_vectors=None,
         )
         load_configuration.return_value = configuration
         base_bundle = Mock()
@@ -176,6 +199,7 @@ class InferenceEntrypointTest(unittest.TestCase):
             configuration_path=Path("configs/gpt2.example.yaml"),
             variant="irm",
             prompts=None,
+            signal_vectors=None,
         )
         load_configuration.return_value = configuration
         irm_bundle = Mock()
@@ -208,8 +232,169 @@ class InferenceEntrypointTest(unittest.TestCase):
         )
         self.assertIn("[irm] configured prompt", output.getvalue())
 
+    @patch("injected_inference.torch.cuda.is_available")
+    @patch("injected_inference.InferenceRunner")
+    @patch("injected_inference.CheckpointIO")
+    @patch("injected_inference.create_model_factory")
+    @patch("injected_inference.load_experiment_config")
+    @patch("injected_inference.parse_inference_arguments")
+    def test_irm_mode_uses_configured_adaptive_requests(
+        self,
+        parse_arguments,
+        load_configuration,
+        create_factory,
+        checkpoint_io_class,
+        inference_runner_class,
+        cuda_available,
+    ):
+        adaptive_requests = (
+            GenerationRequest("first", (0.2, 0.8)),
+            GenerationRequest("second", (0.9, 0.1)),
+        )
+        configuration = self.create_configuration(
+            signal_dimension=2,
+            inference_spec=InferenceSpec(requests=adaptive_requests),
+        )
+        parse_arguments.return_value = argparse.Namespace(
+            configuration_path=Path("adaptive.yaml"),
+            variant="irm",
+            prompts=None,
+            signal_vectors=None,
+        )
+        load_configuration.return_value = configuration
+        irm_bundle = Mock()
+        create_factory.return_value.create_bundle.return_value = irm_bundle
+        inference_runner_class.return_value.generate.return_value = []
+        cuda_available.return_value = False
+
+        injected_inference.main()
+
+        inference_runner_class.return_value.generate.assert_called_once_with(
+            irm_bundle,
+            adaptive_requests,
+            configuration.inference,
+            ANY,
+        )
+
+    def test_adaptive_cli_pairs_prompts_and_signals(self):
+        requests = resolve_generation_requests(
+            inference_spec=InferenceSpec(),
+            command_prompts=("first", "second"),
+            command_signal_vectors=("0.2,0.8", "0.9,0.1"),
+            signal_dimension=2,
+            variant=ModelVariant.IRM,
+        )
+
+        self.assertEqual(
+            requests,
+            (
+                GenerationRequest("first", (0.2, 0.8)),
+                GenerationRequest("second", (0.9, 0.1)),
+            ),
+        )
+
+    def test_adaptive_cli_requires_positionally_paired_signals(self):
+        with self.assertRaisesRegex(
+            ValueError,
+            "received 2 prompts and 1 signal vectors",
+        ):
+            resolve_generation_requests(
+                inference_spec=InferenceSpec(),
+                command_prompts=("first", "second"),
+                command_signal_vectors=("0.2,0.8",),
+                signal_dimension=2,
+                variant=ModelVariant.IRM,
+            )
+
+    def test_cli_signals_require_prompts(self):
+        with self.assertRaisesRegex(
+            ValueError,
+            "--signals requires at least one --prompt",
+        ):
+            resolve_generation_requests(
+                inference_spec=InferenceSpec(),
+                command_prompts=None,
+                command_signal_vectors=("0.2,0.8",),
+                signal_dimension=2,
+                variant=ModelVariant.IRM,
+            )
+
+    def test_cli_signal_values_name_failing_request(self):
+        invalid_values = (
+            ("0.2,bad", "numeric values"),
+            ("0.2", "exactly 2 values"),
+            ("nan,0.2", "finite values"),
+            ("1.1,0.2", "between 0 and 1"),
+        )
+        for signal_vector, error_pattern in invalid_values:
+            with self.subTest(signal_vector=signal_vector):
+                with self.assertRaisesRegex(
+                    ConfigurationError,
+                    f"CLI request 0 --signals.*{error_pattern}",
+                ):
+                    resolve_generation_requests(
+                        inference_spec=InferenceSpec(),
+                        command_prompts=("prompt",),
+                        command_signal_vectors=(signal_vector,),
+                        signal_dimension=2,
+                        variant=ModelVariant.IRM,
+                    )
+
+    def test_base_inference_rejects_configured_or_cli_signals(self):
+        with self.assertRaisesRegex(
+            ValueError,
+            "Base inference request 0 must not contain context signals",
+        ):
+            resolve_generation_requests(
+                inference_spec=InferenceSpec(
+                    requests=(GenerationRequest("prompt", (0.5,)),)
+                ),
+                command_prompts=None,
+                command_signal_vectors=None,
+                signal_dimension=1,
+                variant=ModelVariant.BASE,
+            )
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Base inference does not accept --signals",
+        ):
+            resolve_generation_requests(
+                inference_spec=InferenceSpec(),
+                command_prompts=("prompt",),
+                command_signal_vectors=("0.5",),
+                signal_dimension=1,
+                variant=ModelVariant.BASE,
+            )
+
+    def test_zero_signal_cli_prompt_compatibility(self):
+        requests = resolve_generation_requests(
+            inference_spec=InferenceSpec(),
+            command_prompts=("prompt",),
+            command_signal_vectors=None,
+            signal_dimension=0,
+            variant=ModelVariant.IRM,
+        )
+
+        self.assertEqual(requests, (GenerationRequest("prompt"),))
+
+        base_requests = resolve_generation_requests(
+            inference_spec=InferenceSpec(),
+            command_prompts=("base prompt",),
+            command_signal_vectors=None,
+            signal_dimension=3,
+            variant=ModelVariant.BASE,
+        )
+        self.assertEqual(
+            base_requests,
+            (GenerationRequest("base prompt"),),
+        )
+
     @staticmethod
-    def create_configuration():
+    def create_configuration(
+        signal_dimension=0,
+        inference_spec=None,
+    ):
         return SimpleNamespace(
             model=ModelSpec(
                 provider="gpt2",
@@ -221,9 +406,14 @@ class InferenceEntrypointTest(unittest.TestCase):
                 source_layer=0,
                 target_layers=(1,),
                 checkpoint_path=Path("irm.ckpt"),
+                signal_dimension=signal_dimension,
             ),
-            inference=InferenceSpec(
-                prompts=("configured prompt",),
+            inference=(
+                inference_spec
+                if inference_spec is not None
+                else InferenceSpec(
+                    prompts=("configured prompt",),
+                )
             ),
         )
 

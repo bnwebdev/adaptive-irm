@@ -33,7 +33,7 @@ and IRM-only training for both supported providers without a Hub download.
 ## Repository Areas
 
 - `configs/` contains validated experiment examples, provider-owned model profiles,
-  and an older flat YAML configuration.
+  a generic adaptive IRM workflow, and an older flat YAML configuration.
 - `datasets/` contains the tracked raw CSV datasets. Explicit preparation creates
   an untracked `tokenized/` subdirectory beneath the selected dataset.
 - `runs/` is the intended destination for Lightning logs, validation predictions,
@@ -65,6 +65,7 @@ src/tokenize_data.py
   -> load validated experiment configuration
   -> create only the provider-selected tokenizer through ModelFactory
   -> prepare 90% train, 5% validation, and 5% test pickle files
+  -> validate and retain ordered Context_Signals for adaptive experiments
   -> reuse a complete prepared set unless --force is passed
 
 src/injected_train.py
@@ -73,6 +74,7 @@ src/injected_train.py
   -> create an IRM model/tokenizer bundle through ModelFactory
   -> load a base or IRM checkpoint through CheckpointIO
   -> wrap the bundle in CausalLMTrainingTask
+  -> collate and scope each adaptive batch's context signal matrix
   -> train locally through PyTorch Lightning
 
 src/injected_inference.py
@@ -80,7 +82,8 @@ src/injected_inference.py
   -> select base, IRM, or compare mode from --variant
   -> create every model/tokenizer bundle through ModelFactory
   -> validate and load configured full-state checkpoints through CheckpointIO
-  -> generate configured or explicit CLI prompts through InferenceRunner
+  -> resolve configured requests or paired --prompt/--signals overrides
+  -> scope each adaptive vector across its complete generation operation
   -> print results with base and IRM labels
 ```
 
@@ -91,4 +94,5 @@ preparation, training, and all inference modes use that boundary. Data preparati
 is explicit and training only consumes its completed outputs. Both providers
 support tokenizer-only construction, base and IRM bundles, full-state checkpoint
 loading, IRM-only training, and base, IRM, and comparison inference. The complete
-GPT-2 example is `configs/gpt2.example.yaml`.
+GPT-2 example is `configs/gpt2.example.yaml`; the generic adaptive workflow is
+`configs/adaptive_irm.example.yaml`.

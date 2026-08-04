@@ -149,6 +149,13 @@ it is not a parameter, buffer, or checkpoint entry. Diagnostics expose it only w
 its scope is active. This sequential scope does not promise concurrent calls on the
 same injection instance.
 
+Training opens this scope around each training and validation model forward.
+Inference opens it around the complete `model.generate()` operation, so the same
+request vector remains bound across cached incremental forwards and is cleared
+before the next sequential request. Base inference has no injection scope, while
+comparison derives an empty-signal request for its base branch and preserves the
+original adaptive request for its IRM branch.
+
 The Llama provider runs the IRM on hidden states after the configured source
 layer's self-attention has been added to its residual. `compute()` stores, rather
 than returns, its reshaped output:

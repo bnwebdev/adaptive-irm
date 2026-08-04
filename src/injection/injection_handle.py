@@ -30,6 +30,10 @@ class InjectionHandle:
     def diagnostics(self) -> dict[str, Any]:
         return self.module.diagnostics()
 
+    @property
+    def signal_dimension(self) -> int:
+        return self.module.context_signal_dimension()
+
     @contextmanager
     def use_context_signals(
         self,

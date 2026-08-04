@@ -76,6 +76,8 @@ example. `configs/gpt2.example.yaml` is a complete GPT-2 setup, preparation,
 training, and inference example. Its 128-token operational limit reduces
 practical training memory use; omitting the field selects GPT-2's native
 1024-token profile limit without changing its learned position embeddings.
+`configs/adaptive_irm.example.yaml` demonstrates a generic three-signal adaptive
+workflow with signal-aware splitting and per-prompt inference vectors.
 For a paper-informed, all-layer GPT-2 alignment run, use
 `configs/gpt2_anger_60k_all_layers.yaml` and follow
 `docs/gpt2_anger_experiment.md`.
@@ -144,6 +146,10 @@ irm:
   checkpoint_path: runs/example/checkpoints/model-<epoch>-<val_loss>.ckpt
 ```
 
+For adaptive prepared data, each batch carries its ordered floating signal matrix.
+The ordinary language-model loss trains the corresponding first-layer IRM weights;
+signal values remain fixed inputs and base-model parameters remain frozen.
+
 ### 6. Run Inference
 
 The same entrypoint supports base, IRM, and side-by-side comparison inference:
@@ -163,6 +169,21 @@ python src/injected_inference.py \
 Repeat `--prompt "..."` to override `inference.prompts`. Base mode loads
 `model.weights_path` when configured. IRM and compare modes require
 `irm.checkpoint_path`.
+
+Adaptive configurations use `inference.requests`, or paired CLI overrides:
+
+```bash
+python src/injected_inference.py \
+  configs/adaptive_irm.example.yaml \
+  --variant irm \
+  --prompt "Describe the supplied context" \
+  --signals 0.8,0.0,0.3
+```
+
+Repeat both options for multiple requests. Their occurrence counts must match,
+and each signal vector must match `irm.signal_dimension`. Compare mode sends the
+same prompt and generation arguments to both branches, but context signals only
+to the IRM branch. Existing zero-signal prompt-only commands remain unchanged.
 
 ## Configuration Ownership
 
