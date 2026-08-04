@@ -9,3 +9,4 @@ class IRMSpec:
     size_modifier: int = 3
     regularize_loss: bool = False
     checkpoint_path: Path | None = None
+    signal_dimension: int = 0

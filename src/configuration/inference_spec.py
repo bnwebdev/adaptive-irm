@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from configuration.generation_request import GenerationRequest
+
 
 @dataclass(frozen=True)
 class InferenceSpec:
@@ -9,3 +11,4 @@ class InferenceSpec:
     top_p: float | None = None
     repetition_penalty: float | None = None
     prompts: tuple[str, ...] = ()
+    requests: tuple[GenerationRequest, ...] = ()

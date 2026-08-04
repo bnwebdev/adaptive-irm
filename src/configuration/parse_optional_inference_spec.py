@@ -6,12 +6,17 @@ from configuration.configuration_keys import (
     DO_SAMPLE,
     INFERENCE,
     MAX_NEW_TOKENS,
+    PROMPT,
     PROMPTS,
+    REQUESTS,
     REPETITION_PENALTY,
+    SIGNALS,
     TEMPERATURE,
     TOP_P,
 )
+from configuration.generation_request import GenerationRequest
 from configuration.inference_spec import InferenceSpec
+from configuration.validate_context_signals import validate_context_signals
 
 
 def parse_optional_inference_spec(raw_inference: Any) -> InferenceSpec | None:
@@ -65,12 +70,46 @@ def parse_optional_inference_spec(raw_inference: Any) -> InferenceSpec | None:
             f"{INFERENCE}.{REPETITION_PENALTY} must be a positive number or null"
         )
 
+    if PROMPTS in raw_inference and REQUESTS in raw_inference:
+        raise ConfigurationError(
+            f"{INFERENCE}.{PROMPTS} and {INFERENCE}.{REQUESTS} cannot be combined"
+        )
+
     prompts = raw_inference.get(PROMPTS, [])
     if not isinstance(prompts, list) or any(
         not isinstance(prompt, str) for prompt in prompts
     ):
         raise ConfigurationError(
             f"{INFERENCE}.{PROMPTS} must be a list of strings"
+        )
+
+    raw_requests = raw_inference.get(REQUESTS, [])
+    if not isinstance(raw_requests, list):
+        raise ConfigurationError(f"{INFERENCE}.{REQUESTS} must be a list")
+    requests = []
+    for request_index, raw_request in enumerate(raw_requests):
+        request_location = f"{INFERENCE}.{REQUESTS}[{request_index}]"
+        if not isinstance(raw_request, Mapping):
+            raise ConfigurationError(f"{request_location} must be a mapping")
+        prompt = raw_request.get(PROMPT)
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ConfigurationError(
+                f"{request_location}.{PROMPT} must be a non-empty string"
+            )
+        if SIGNALS not in raw_request:
+            raise ConfigurationError(f"{request_location}.{SIGNALS} is required")
+        raw_signals = raw_request[SIGNALS]
+        if not isinstance(raw_signals, list):
+            raise ConfigurationError(
+                f"{request_location}.{SIGNALS} must be a list"
+            )
+        context_signals = validate_context_signals(
+            raw_signals,
+            expected_dimension=len(raw_signals),
+            location=f"{request_location}.{SIGNALS}",
+        )
+        requests.append(
+            GenerationRequest(prompt=prompt, context_signals=context_signals)
         )
 
     return InferenceSpec(
@@ -82,4 +121,5 @@ def parse_optional_inference_spec(raw_inference: Any) -> InferenceSpec | None:
             float(repetition_penalty) if repetition_penalty is not None else None
         ),
         prompts=tuple(prompts),
+        requests=tuple(requests),
     )

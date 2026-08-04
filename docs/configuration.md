@@ -19,8 +19,11 @@ configuration = load_experiment_config(
 
 `load_experiment_config` parses YAML into frozen `ModelSpec`, `IRMSpec`, `DataSpec`,
 `TrainingSpec`, `InferenceSpec`, `RuntimeSpec`, `OutputSpec`, and
-`ExperimentConfig` dataclasses. YAML lists for IRM target layers and inference
-prompts become tuples so collection contents are immutable as well.
+`ExperimentConfig` dataclasses. Adaptive inference entries become frozen
+`GenerationRequest` values, and signal-aware splitting uses the frozen
+`SignalStratificationSpec`. YAML lists for IRM target layers, data signal columns,
+inference prompts, requests, and request signals become tuples so collection
+contents are immutable as well.
 `RuntimeSpec` contains only the local trainer accelerator, device count, node
 count, and random seed. Cluster-environment selection is not part of the active
 runtime configuration.
@@ -86,6 +89,66 @@ settings and configured prompts come from
 IRM inference also passes `IRMSpec` to bundle construction and requires
 `irm.checkpoint_path`. A setup checkpoint operation requires `model.weights_path`;
 base inference loads it when supplied.
+
+## Adaptive Context-Signal Contract
+
+`irm.signal_dimension` declares the number of experiment-defined context-signal
+neurons. It is a non-negative integer and defaults to `0`. The zero default is the
+ordinary IRM configuration: existing YAML files do not need signal fields, and
+their parsed data and inference collections receive empty signal defaults.
+
+When a data section accompanies a positive signal dimension,
+`data.signal_columns` must list exactly that many unique, non-empty CSV column
+names. Their YAML order defines the signal-vector order; the configuration layer
+does not assign domain semantics to them. Optional signal-aware splitting has one
+public setting:
+
+```yaml
+irm:
+  source_layer: 0
+  target_layers: [1]
+  signal_dimension: 3
+
+data:
+  directory: datasets/crises
+  name: crisis_prompts
+  signal_columns: [flood, wildfire, hurricane]
+  signal_stratification:
+    enabled: true
+```
+
+`data.signal_stratification.enabled` defaults to `false`. It cannot be enabled
+for a zero-dimensional IRM or without configured signal columns. Task 0 only
+establishes this typed option; dataset preparation continues to use its current
+random split until adaptive dataset preparation is implemented.
+
+Adaptive inference values use `inference.requests` instead of
+`inference.prompts`:
+
+```yaml
+inference:
+  requests:
+    - prompt: "Assess the current conditions."
+      signals: [0.8, 0.0, 0.3]
+```
+
+Each request requires a non-empty prompt and an explicit signal list whose length
+matches `irm.signal_dimension`. Signal values must be numeric, finite, and within
+the inclusive range `[0, 1]`; booleans are not numeric signals. The loader never
+clamps, pads, truncates, or infers a vector. `inference.prompts` and
+`inference.requests` cannot appear together. Prompt-only inference remains valid
+when the dimension is zero, while prompt values for a positive dimension must be
+expressed as requests so no adaptive execution can omit its context.
+
+Signal columns, enabled stratification, and requests require an `irm` section.
+Configuration files that omit `irm` retain their existing prompt-only behavior.
+The typed request contract is available now, but the inference entrypoint does not
+execute adaptive requests until adaptive runtime wiring is implemented.
+
+Code that receives signal sequences outside YAML parsing can reuse
+`configuration.validate_context_signals`. It returns an immutable float tuple and
+uses a caller-provided location in errors for wrong dimensions, invalid types,
+non-finite values, and values outside `[0, 1]`.
 
 `configuration.load_yaml_mapping` is the shared YAML reader used by both the
 experiment loader and model-profile resolver. It requires a mapping at the document

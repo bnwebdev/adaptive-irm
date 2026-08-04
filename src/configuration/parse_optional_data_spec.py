@@ -7,10 +7,14 @@ from configuration.configuration_keys import (
     BATCH_SIZE,
     DATA,
     DIRECTORY,
+    ENABLED,
     NAME,
     NUM_WORKERS,
+    SIGNAL_COLUMNS,
+    SIGNAL_STRATIFICATION,
 )
 from configuration.data_spec import DataSpec
+from configuration.signal_stratification_spec import SignalStratificationSpec
 
 
 def parse_optional_data_spec(raw_data: Any) -> DataSpec | None:
@@ -45,9 +49,38 @@ def parse_optional_data_spec(raw_data: Any) -> DataSpec | None:
             f"{DATA}.{NUM_WORKERS} must be a non-negative integer"
         )
 
+    raw_signal_columns = raw_data.get(SIGNAL_COLUMNS, [])
+    if not isinstance(raw_signal_columns, list) or any(
+        not isinstance(column, str) or not column.strip()
+        for column in raw_signal_columns
+    ):
+        raise ConfigurationError(
+            f"{DATA}.{SIGNAL_COLUMNS} must be a list of non-empty strings"
+        )
+    signal_columns = tuple(column.strip() for column in raw_signal_columns)
+    if len(set(signal_columns)) != len(signal_columns):
+        raise ConfigurationError(
+            f"{DATA}.{SIGNAL_COLUMNS} must not contain duplicates"
+        )
+
+    raw_signal_stratification = raw_data.get(SIGNAL_STRATIFICATION, {})
+    if not isinstance(raw_signal_stratification, Mapping):
+        raise ConfigurationError(
+            f"{DATA}.{SIGNAL_STRATIFICATION} must be a mapping"
+        )
+    signal_stratification_enabled = raw_signal_stratification.get(ENABLED, False)
+    if not isinstance(signal_stratification_enabled, bool):
+        raise ConfigurationError(
+            f"{DATA}.{SIGNAL_STRATIFICATION}.{ENABLED} must be a boolean"
+        )
+
     return DataSpec(
         directory=Path(directory),
         name=name.strip(),
         batch_size=batch_size,
         num_workers=number_of_workers,
+        signal_columns=signal_columns,
+        signal_stratification=SignalStratificationSpec(
+            enabled=signal_stratification_enabled
+        ),
     )

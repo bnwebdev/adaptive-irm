@@ -104,9 +104,257 @@ class ExperimentConfigurationTest(unittest.TestCase):
         configuration = self.write_and_load(self.configuration)
 
         self.assertEqual(configuration.irm.target_layers, (1, 2))
+        self.assertEqual(configuration.irm.signal_dimension, 0)
+        self.assertEqual(configuration.data.signal_columns, ())
+        self.assertFalse(configuration.data.signal_stratification.enabled)
         self.assertEqual(configuration.inference.prompts, ("Example prompt",))
+        self.assertEqual(configuration.inference.requests, ())
         with self.assertRaises(FrozenInstanceError):
             configuration.runtime.devices = 2
+
+    def test_checked_in_configurations_keep_zero_signal_defaults(self):
+        configuration_paths = (
+            Path("configs/experiment.example.yaml"),
+            Path("configs/training.example.yaml"),
+            Path("configs/gpt2.example.yaml"),
+            Path("configs/gpt2_anger_60k_all_layers.yaml"),
+        )
+        for configuration_path in configuration_paths:
+            with self.subTest(configuration_path=configuration_path):
+                configuration = load_experiment_config(configuration_path)
+
+                if configuration.irm is not None:
+                    self.assertEqual(configuration.irm.signal_dimension, 0)
+                if configuration.data is not None:
+                    self.assertEqual(configuration.data.signal_columns, ())
+                    self.assertFalse(
+                        configuration.data.signal_stratification.enabled
+                    )
+
+    def test_adaptive_configuration_loads_typed_signal_contracts(self):
+        configuration = copy.deepcopy(self.configuration)
+        configuration["irm"]["signal_dimension"] = 3
+        configuration["data"]["signal_columns"] = [
+            "flood",
+            "wildfire",
+            "hurricane",
+        ]
+        configuration["data"]["signal_stratification"] = {"enabled": True}
+        configuration["inference"] = {
+            "requests": [
+                {
+                    "prompt": "Assess the conditions.",
+                    "signals": [0.8, 0, 0.3],
+                }
+            ]
+        }
+
+        loaded_configuration = self.write_and_load(configuration)
+
+        self.assertEqual(loaded_configuration.irm.signal_dimension, 3)
+        self.assertEqual(
+            loaded_configuration.data.signal_columns,
+            ("flood", "wildfire", "hurricane"),
+        )
+        self.assertTrue(
+            loaded_configuration.data.signal_stratification.enabled
+        )
+        request = loaded_configuration.inference.requests[0]
+        self.assertEqual(request.prompt, "Assess the conditions.")
+        self.assertEqual(request.context_signals, (0.8, 0.0, 0.3))
+
+    def test_invalid_signal_dimensions_are_rejected(self):
+        for value in (-1, True, "3", 1.5):
+            with self.subTest(value=value):
+                configuration = copy.deepcopy(self.configuration)
+                configuration["irm"]["signal_dimension"] = value
+
+                self.assert_configuration_error(
+                    configuration,
+                    r"irm\.signal_dimension must be a non-negative integer",
+                )
+
+    def test_invalid_signal_column_declarations_are_rejected(self):
+        invalid_declarations = (
+            "flood",
+            ["flood", ""],
+            ["flood", 3],
+            ["flood", "flood"],
+            ["flood", " flood "],
+        )
+        for declaration in invalid_declarations:
+            with self.subTest(declaration=declaration):
+                configuration = copy.deepcopy(self.configuration)
+                configuration["data"]["signal_columns"] = declaration
+
+                self.assert_configuration_error(
+                    configuration,
+                    r"data\.signal_columns",
+                )
+
+    def test_signal_column_count_must_match_signal_dimension(self):
+        configuration = copy.deepcopy(self.configuration)
+        configuration["irm"]["signal_dimension"] = 2
+        configuration["data"]["signal_columns"] = ["flood"]
+
+        self.assert_configuration_error(
+            configuration,
+            r"data\.signal_columns must contain exactly "
+            r"irm\.signal_dimension \(2\) names; received 1",
+        )
+
+    def test_signal_columns_require_irm_section(self):
+        configuration = copy.deepcopy(self.configuration)
+        del configuration["irm"]
+        configuration["data"]["signal_columns"] = ["flood"]
+
+        self.assert_configuration_error(
+            configuration,
+            r"data\.signal_columns requires an irm section",
+        )
+
+    def test_signal_stratification_section_and_enabled_value_are_typed(self):
+        invalid_values = (
+            (None, r"data\.signal_stratification must be a mapping"),
+            (True, r"data\.signal_stratification must be a mapping"),
+            (
+                {"enabled": 1},
+                r"data\.signal_stratification\.enabled must be a boolean",
+            ),
+        )
+        for value, expected_message in invalid_values:
+            with self.subTest(value=value):
+                configuration = copy.deepcopy(self.configuration)
+                configuration["data"]["signal_stratification"] = value
+
+                self.assert_configuration_error(configuration, expected_message)
+
+    def test_signal_stratification_requires_positive_adaptive_contract(self):
+        configuration = copy.deepcopy(self.configuration)
+        configuration["data"]["signal_stratification"] = {"enabled": True}
+
+        self.assert_configuration_error(
+            configuration,
+            r"data\.signal_stratification\.enabled requires a positive "
+            r"irm\.signal_dimension",
+        )
+
+    def test_signal_stratification_requires_irm_section(self):
+        configuration = copy.deepcopy(self.configuration)
+        del configuration["irm"]
+        configuration["data"]["signal_stratification"] = {"enabled": True}
+
+        self.assert_configuration_error(
+            configuration,
+            r"data\.signal_stratification\.enabled requires an irm section",
+        )
+
+    def test_prompts_and_requests_cannot_be_mixed(self):
+        configuration = copy.deepcopy(self.configuration)
+        configuration["inference"]["requests"] = []
+
+        self.assert_configuration_error(
+            configuration,
+            r"inference\.prompts and inference\.requests cannot be combined",
+        )
+
+    def test_adaptive_dimension_rejects_prompt_only_inference(self):
+        configuration = copy.deepcopy(self.configuration)
+        configuration["irm"]["signal_dimension"] = 1
+        configuration["data"]["signal_columns"] = ["flood"]
+
+        self.assert_configuration_error(
+            configuration,
+            r"inference\.prompts is valid only when irm\.signal_dimension is 0",
+        )
+
+    def test_requests_require_irm_section(self):
+        configuration = copy.deepcopy(self.configuration)
+        del configuration["irm"]
+        configuration["inference"] = {
+            "requests": [{"prompt": "Assess.", "signals": []}]
+        }
+
+        self.assert_configuration_error(
+            configuration,
+            r"inference\.requests requires an irm section",
+        )
+
+    def test_requests_must_be_a_list(self):
+        configuration = copy.deepcopy(self.configuration)
+        configuration["inference"] = {"requests": "request"}
+
+        self.assert_configuration_error(
+            configuration,
+            r"inference\.requests must be a list",
+        )
+
+    def test_invalid_request_shapes_are_rejected(self):
+        invalid_requests = (
+            ("request", r"inference\.requests\[0\] must be a mapping"),
+            (
+                {"prompt": " ", "signals": [0.5]},
+                r"inference\.requests\[0\]\.prompt must be a non-empty string",
+            ),
+            (
+                {"prompt": "Assess."},
+                r"inference\.requests\[0\]\.signals is required",
+            ),
+            (
+                {"prompt": "Assess.", "signals": 0.5},
+                r"inference\.requests\[0\]\.signals must be a list",
+            ),
+        )
+        for request, expected_message in invalid_requests:
+            with self.subTest(request=request):
+                configuration = copy.deepcopy(self.configuration)
+                configuration["inference"] = {"requests": [request]}
+
+                self.assert_configuration_error(configuration, expected_message)
+
+    def test_request_signal_dimension_must_match_irm(self):
+        configuration = copy.deepcopy(self.configuration)
+        configuration["irm"]["signal_dimension"] = 2
+        configuration["data"]["signal_columns"] = ["flood", "wildfire"]
+        configuration["inference"] = {
+            "requests": [{"prompt": "Assess.", "signals": [0.5]}]
+        }
+
+        self.assert_configuration_error(
+            configuration,
+            r"inference\.requests\[0\]\.signals must contain exactly 2 values; "
+            r"received 1",
+        )
+
+    def test_zero_signal_request_rejects_non_empty_signals(self):
+        configuration = copy.deepcopy(self.configuration)
+        configuration["inference"] = {
+            "requests": [{"prompt": "Assess.", "signals": [0.5]}]
+        }
+
+        self.assert_configuration_error(
+            configuration,
+            r"inference\.requests\[0\]\.signals must contain exactly 0 values; "
+            r"received 1",
+        )
+
+    def test_invalid_request_signal_values_name_request_location(self):
+        invalid_values = (True, "0.5", None, float("nan"), float("inf"), -0.1, 1.1)
+        for invalid_value in invalid_values:
+            with self.subTest(invalid_value=invalid_value):
+                configuration = copy.deepcopy(self.configuration)
+                configuration["irm"]["signal_dimension"] = 1
+                configuration["data"]["signal_columns"] = ["flood"]
+                configuration["inference"] = {
+                    "requests": [
+                        {"prompt": "Assess.", "signals": [invalid_value]}
+                    ]
+                }
+
+                self.assert_configuration_error(
+                    configuration,
+                    r"inference\.requests\[0\]\.signals",
+                )
 
     def test_missing_model_section_names_model(self):
         configuration = copy.deepcopy(self.configuration)

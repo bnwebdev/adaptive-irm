@@ -7,6 +7,7 @@ from configuration.configuration_keys import (
     CHECKPOINT_PATH,
     IRM,
     REGULARIZE_LOSS,
+    SIGNAL_DIMENSION,
     SIZE_MODIFIER,
     SOURCE_LAYER,
     TARGET_LAYERS,
@@ -61,6 +62,16 @@ def parse_optional_irm_spec(raw_irm: Any) -> IRMSpec | None:
     if not isinstance(regularize_loss, bool):
         raise ConfigurationError(f"{IRM}.{REGULARIZE_LOSS} must be a boolean")
 
+    signal_dimension = raw_irm.get(SIGNAL_DIMENSION, 0)
+    if (
+        not isinstance(signal_dimension, int)
+        or isinstance(signal_dimension, bool)
+        or signal_dimension < 0
+    ):
+        raise ConfigurationError(
+            f"{IRM}.{SIGNAL_DIMENSION} must be a non-negative integer"
+        )
+
     raw_checkpoint_path = raw_irm.get(CHECKPOINT_PATH)
     if raw_checkpoint_path is not None and (
         not isinstance(raw_checkpoint_path, str) or not raw_checkpoint_path.strip()
@@ -78,4 +89,5 @@ def parse_optional_irm_spec(raw_irm: Any) -> IRMSpec | None:
         size_modifier=size_modifier,
         regularize_loss=regularize_loss,
         checkpoint_path=checkpoint_path,
+        signal_dimension=signal_dimension,
     )
