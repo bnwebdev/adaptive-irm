@@ -93,8 +93,9 @@ prediction decoding and appends results to:
 
 `DataSet` supplies labels identical to its unpadded model-token sequence. The
 Hugging Face causal model applies the only causal loss shift, so the logit at each
-position is supervised by the immediately following token. Padding labels still
-use the tokenizer pad ID; excluding them from loss is a separate pending change.
+position is supervised by the immediately following token. During collation,
+artificial padding labels become `-100` and therefore do not contribute to loss;
+real terminal EOS labels remain supervised.
 
 ## Local Trainer, Logging, and Callbacks
 

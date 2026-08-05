@@ -2,6 +2,7 @@ BASE_BUNDLE_ERROR = "IRM training requires an IRM model bundle"
 CHECKPOINT_DIRECTORY_NAME = "checkpoints"
 CHECKPOINT_FILENAME = "model-{epoch}-{val_loss:.2f}"
 CSV_LOGGER_NAME = "csv_logs"
+IGNORED_CAUSAL_LM_LABEL_ID = -100
 MISSING_INJECTION_ERROR = "IRM model bundle has no injection handle"
 NO_TRAINABLE_PARAMETERS_ERROR = "IRM exposes no trainable parameters"
 UNEXPECTED_TRAINABLE_PARAMETERS_ERROR = (

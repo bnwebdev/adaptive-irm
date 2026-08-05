@@ -9,6 +9,7 @@ from data_preparation.data_constants import TOKENIZED_DATA_COLUMN
 from data_preparation.validate_prepared_context_signals import (
     validate_prepared_context_signals,
 )
+from training.training_constants import IGNORED_CAUSAL_LM_LABEL_ID
 
 
 class DataSet(torch.utils.data.Dataset):
@@ -125,7 +126,7 @@ class DataSet(torch.utils.data.Dataset):
         ]
         padded_labels = [
             label_sequence
-            + [self.padding_token_id]
+            + [IGNORED_CAUSAL_LM_LABEL_ID]
             * (padding_length - len(label_sequence))
             for label_sequence in label_sequences
         ]

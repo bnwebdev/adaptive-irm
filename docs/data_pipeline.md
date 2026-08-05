@@ -113,9 +113,11 @@ owned token sequences. The Hugging Face causal language model performs the only
 next-token shift when calculating loss.
 
 `pad_to_longest` is named dynamically but always pads every batch to the configured
-maximum. Inputs and targets use the tokenizer pad ID. The attention mask contains
-one through each input's length and zero afterward. Ordinary dataset items and
-batches retain their existing forms:
+maximum. Inputs use the tokenizer pad ID, while labels use `-100` at artificial
+padding positions so Hugging Face cross-entropy ignores them. A real EOS appended
+to a short sequence remains a normal vocabulary target. The attention mask
+contains one through each input's length and zero afterward. Ordinary dataset
+items and batches retain their existing forms:
 
 ```text
 item:  (input_ids, labels)
@@ -141,6 +143,5 @@ The training loader shuffles; validation and test loaders do not. All use
 `DataSpec.batch_size`, `DataSpec.num_workers`, `pin_memory=True`, and the dataset
 collator.
 
-Padding labels remain the pad token ID rather than `-100`, so padded target
-positions are not explicitly ignored by cross-entropy. Correcting that separate
-loss-masking concern is not part of the label-alignment change.
+Only artificial batch padding is masked in labels. Every real sequence position,
+including a terminal EOS, remains supervised.

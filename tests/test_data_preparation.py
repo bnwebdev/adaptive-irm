@@ -569,6 +569,48 @@ class DataPreparationTest(unittest.TestCase):
                     self.assertEqual(labels, expected_sequence)
                     self.assertIsNot(input_ids, labels)
 
+    def test_dataset_masks_only_artificial_padding_in_labels(self):
+        with TemporaryDirectory() as temporary_directory:
+            prepared_path = Path(temporary_directory) / "prepared.pkl"
+            pd.DataFrame(
+                {
+                    "Index": [10, 11],
+                    "Tokenized_Data": [[7, 8], [4, 5, 6, 7]],
+                }
+            ).to_pickle(prepared_path)
+            dataset = DataSet(
+                prepared_path,
+                padding_token_id=0,
+                beginning_of_sequence_token_id=1,
+                end_of_sequence_token_id=31,
+                maximum_sequence_length=4,
+                signal_dimension=0,
+            )
+
+            input_ids, attention_mask, labels = dataset.pad_to_longest(
+                [dataset[0], dataset[1]]
+            )
+
+            torch.testing.assert_close(
+                input_ids,
+                torch.tensor([[7, 8, 31, 0], [4, 5, 6, 7]]),
+            )
+            torch.testing.assert_close(
+                attention_mask,
+                torch.tensor(
+                    [[1.0, 1.0, 1.0, 0.0], [1.0, 1.0, 1.0, 1.0]]
+                ),
+            )
+            torch.testing.assert_close(
+                labels,
+                torch.tensor(
+                    [[7, 8, 31, -100], [4, 5, 6, 7]]
+                ),
+            )
+            self.assertEqual(labels[0, 2].item(), 31)
+            self.assertNotIn(-100, labels[0, :3].tolist())
+            self.assertNotIn(-100, labels[1].tolist())
+
     def test_adaptive_dataset_collates_ordered_float_signal_matrix(self):
         with TemporaryDirectory() as temporary_directory:
             prepared_path = Path(temporary_directory) / "prepared.pkl"

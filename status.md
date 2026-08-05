@@ -38,7 +38,7 @@
    - Task 2: Compare GPT-2 base and crisis-signal IRM inference [TODO]
 6. Adaptive IRM Fluency Recovery [IN PROGRESS]
    - Task 0: Correct causal language-model label alignment [DONE]
-   - Task 1: Exclude padded targets from language-model loss [TODO]
+   - Task 1: Exclude padded targets from language-model loss [DONE]
    - Task 2: Add IRM delta magnitude diagnostics [TODO]
 
 ## Actual In-Progress Task

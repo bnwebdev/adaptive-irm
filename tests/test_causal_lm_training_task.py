@@ -257,6 +257,33 @@ class CausalLMTrainingTaskTest(unittest.TestCase):
         torch.testing.assert_close(output.loss, one_shift_loss)
         self.assertFalse(torch.isclose(output.loss, two_shift_loss))
 
+    def test_gpt2_loss_ignores_padded_input_positions(self):
+        model = GPT2LMHeadModel(
+            GPT2Config(
+                vocab_size=32,
+                n_positions=8,
+                n_embd=8,
+                n_layer=1,
+                n_head=2,
+            )
+        )
+        model.eval()
+        labels = torch.tensor([[1, 2, 3, -100, -100]])
+        first_input_ids = torch.tensor([[1, 2, 3, 4, 5]])
+        second_input_ids = torch.tensor([[1, 2, 3, 20, 21]])
+
+        with torch.no_grad():
+            first_loss = model(
+                input_ids=first_input_ids,
+                labels=labels,
+            ).loss
+            second_loss = model(
+                input_ids=second_input_ids,
+                labels=labels,
+            ).loss
+
+        torch.testing.assert_close(first_loss, second_loss)
+
     def test_one_training_step_updates_only_injection_parameters(self):
         model_bundle = self.create_bundle()
         training_task = CausalLMTrainingTask(
