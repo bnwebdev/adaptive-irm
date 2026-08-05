@@ -70,5 +70,5 @@ runtime:
   seed: 42
 
 output:
-  root_directory: runs/gpt2_crisis_5_signals_all_layers
-  experiment_name: gpt2_crisis_5_signals_all_layers
+  root_directory: runs/gpt2_crisis_5_signals_all_layers_v2
+  experiment_name: gpt2_crisis_5_signals_all_layers_v2
