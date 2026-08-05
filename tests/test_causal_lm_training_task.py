@@ -5,6 +5,7 @@ from unittest.mock import Mock
 from unittest.mock import patch
 
 import torch
+import torch.nn.functional as functional
 from transformers import GPT2Config
 from transformers import GPT2LMHeadModel
 from transformers import LlamaConfig
@@ -227,6 +228,34 @@ class CausalLMTrainingTaskTest(unittest.TestCase):
                 for parameter in injection.parameters()
             ],
         )
+
+    def test_gpt2_applies_one_causal_shift_to_unshifted_labels(self):
+        model = GPT2LMHeadModel(
+            GPT2Config(
+                vocab_size=32,
+                n_positions=8,
+                n_embd=8,
+                n_layer=1,
+                n_head=2,
+            )
+        )
+        model.eval()
+        input_ids = torch.tensor([[1, 2, 3, 4]])
+
+        with torch.no_grad():
+            output = model(input_ids=input_ids, labels=input_ids.clone())
+
+        one_shift_loss = functional.cross_entropy(
+            output.logits[:, :-1, :].reshape(-1, 32),
+            input_ids[:, 1:].reshape(-1),
+        )
+        two_shift_loss = functional.cross_entropy(
+            output.logits[:, :-2, :].reshape(-1, 32),
+            input_ids[:, 2:].reshape(-1),
+        )
+
+        torch.testing.assert_close(output.loss, one_shift_loss)
+        self.assertFalse(torch.isclose(output.loss, two_shift_loss))
 
     def test_one_training_step_updates_only_injection_parameters(self):
         model_bundle = self.create_bundle()

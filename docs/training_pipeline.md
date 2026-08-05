@@ -91,9 +91,10 @@ prediction decoding and appends results to:
 {output.root_directory}/validation_predictions.txt
 ```
 
-The existing dataset/model double shift remains unchanged: `DataSet` creates
-next-token-shifted labels, and the Hugging Face causal model applies its standard
-loss shift again.
+`DataSet` supplies labels identical to its unpadded model-token sequence. The
+Hugging Face causal model applies the only causal loss shift, so the logit at each
+position is supervised by the immediately following token. Padding labels still
+use the tokenizer pad ID; excluding them from loss is a separate pending change.
 
 ## Local Trainer, Logging, and Callbacks
 

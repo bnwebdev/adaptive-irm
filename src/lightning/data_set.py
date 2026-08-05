@@ -67,18 +67,15 @@ class DataSet(torch.utils.data.Dataset):
     def __getitem__(self, index):
         dataframe_row = self.data.iloc[index, :]
         token_ids: list[int] = dataframe_row[TOKENIZED_DATA_COLUMN]
-        if len(token_ids) <= self.maximum_sequence_length:
-            sequence_length = len(token_ids)
-            token_ids = token_ids[:] + [
+        if len(token_ids) < self.maximum_sequence_length:
+            model_token_ids = token_ids[:] + [
                 self.end_of_sequence_token_id
             ]
-            input_ids = token_ids[:sequence_length]
-            labels = token_ids[1 : sequence_length + 1]
         else:
-            input_ids = token_ids[: self.maximum_sequence_length]
-            labels = token_ids[
-                1 : self.maximum_sequence_length + 1
-            ]
+            model_token_ids = token_ids[: self.maximum_sequence_length]
+
+        input_ids = model_token_ids
+        labels = model_token_ids.copy()
 
         if self.signal_dimension == 0:
             return input_ids, labels

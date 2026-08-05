@@ -106,10 +106,11 @@ and validated experiment. Current Llama profiles use 128. GPT-2 defaults to its
 practical training memory use. The override affects truncation and padding but does
 not resize GPT-2's pretrained position embeddings.
 
-For a token list no longer than the maximum, the implementation appends EOS and
-returns the original-length prefix as `input_ids` and the one-position-shifted
-prefix as labels. For a longer list, both are truncated to the maximum, with labels
-starting at the second token.
+For a token list shorter than the maximum, the implementation appends EOS once.
+At the exact boundary or above it, the sequence is capped at the maximum without
+adding another token. `input_ids` and labels contain identical, independently
+owned token sequences. The Hugging Face causal language model performs the only
+next-token shift when calculating loss.
 
 `pad_to_longest` is named dynamically but always pads every batch to the configured
 maximum. Inputs and targets use the tokenizer pad ID. The attention mask contains
@@ -117,8 +118,8 @@ one through each input's length and zero afterward. Ordinary dataset items and
 batches retain their existing forms:
 
 ```text
-item:  (input_ids, shifted_labels)
-batch: (padded_input_ids, attention_mask, padded_shifted_labels)
+item:  (input_ids, labels)
+batch: (padded_input_ids, attention_mask, padded_labels)
 ```
 
 For a positive signal dimension, `DataSet` requires `Context_Signals`, validates
@@ -126,8 +127,8 @@ the selected row again, and returns the ordered vector as a third item value. Th
 collator stacks those vectors without reordering them and uses `torch.float32`:
 
 ```text
-item:  (input_ids, shifted_labels, context_signals)
-batch: (padded_input_ids, attention_mask, padded_shifted_labels,
+item:  (input_ids, labels, context_signals)
+batch: (padded_input_ids, attention_mask, padded_labels,
         context_signals_tensor[batch_size, signal_dimension])
 ```
 
@@ -140,7 +141,6 @@ The training loader shuffles; validation and test loaders do not. All use
 `DataSpec.batch_size`, `DataSpec.num_workers`, `pin_memory=True`, and the dataset
 collator.
 
-One additional interaction remains: the Hugging Face causal model's loss performs
-the standard logits/labels shift even though `DataSet` has already shifted labels.
-Padding labels are the pad token ID rather than `-100`, so padded target positions
-are not explicitly ignored by cross-entropy.
+Padding labels remain the pad token ID rather than `-100`, so padded target
+positions are not explicitly ignored by cross-entropy. Correcting that separate
+loss-masking concern is not part of the label-alignment change.

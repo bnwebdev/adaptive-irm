@@ -528,6 +528,47 @@ class DataPreparationTest(unittest.TestCase):
             self.assertEqual(batch[1].shape, torch.Size([2, 4]))
             self.assertEqual(batch[2].shape, torch.Size([2, 4]))
 
+    def test_dataset_uses_identical_inputs_and_labels_at_length_boundaries(
+        self,
+    ):
+        with TemporaryDirectory() as temporary_directory:
+            prepared_path = Path(temporary_directory) / "prepared.pkl"
+            pd.DataFrame(
+                {
+                    "Index": [10, 11, 12, 13],
+                    "Tokenized_Data": [
+                        [1, 2],
+                        [3, 4, 5, 6],
+                        [7, 8, 9, 10, 11],
+                        [],
+                    ],
+                }
+            ).to_pickle(prepared_path)
+            dataset = DataSet(
+                prepared_path,
+                padding_token_id=0,
+                beginning_of_sequence_token_id=1,
+                end_of_sequence_token_id=31,
+                maximum_sequence_length=4,
+                signal_dimension=0,
+            )
+
+            expected_sequences = (
+                [1, 2, 31],
+                [3, 4, 5, 6],
+                [7, 8, 9, 10],
+                [31],
+            )
+            for row_index, expected_sequence in enumerate(
+                expected_sequences
+            ):
+                with self.subTest(row_index=row_index):
+                    input_ids, labels = dataset[row_index]
+
+                    self.assertEqual(input_ids, expected_sequence)
+                    self.assertEqual(labels, expected_sequence)
+                    self.assertIsNot(input_ids, labels)
+
     def test_adaptive_dataset_collates_ordered_float_signal_matrix(self):
         with TemporaryDirectory() as temporary_directory:
             prepared_path = Path(temporary_directory) / "prepared.pkl"
@@ -554,6 +595,8 @@ class DataPreparationTest(unittest.TestCase):
             batch = dataset.pad_to_longest([dataset[0], dataset[1]])
 
             self.assertEqual(len(first_item), 3)
+            self.assertEqual(first_item[0], [1, 2, 3, 2])
+            self.assertEqual(first_item[1], first_item[0])
             self.assertEqual(first_item[2], (0.2, 0.8))
             self.assertEqual(len(batch), 4)
             self.assertEqual(batch[3].shape, torch.Size([2, 2]))
