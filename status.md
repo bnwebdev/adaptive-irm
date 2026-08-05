@@ -36,6 +36,10 @@
    - Task 0: Prepare GPT-2 crisis assets and signal-aware dataset [IN PROGRESS]
    - Task 1: Train the GPT-2 five-signal crisis IRM [TODO]
    - Task 2: Compare GPT-2 base and crisis-signal IRM inference [TODO]
+6. Adaptive IRM Fluency Recovery [TODO]
+   - Task 0: Correct causal language-model label alignment [TODO]
+   - Task 1: Exclude padded targets from language-model loss [TODO]
+   - Task 2: Add IRM delta magnitude diagnostics [TODO]
 
 ## Actual In-Progress Task
 
