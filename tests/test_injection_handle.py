@@ -50,10 +50,84 @@ class InjectionHandleTest(unittest.TestCase):
 
     def test_clear_cached_deltas_removes_previous_forward_state(self):
         self.module.compute(torch.randn(2, 5, 4))
+        self.module.apply_delta(1, torch.randn(2, 5, 4))
 
         self.module.clear_cached_deltas()
 
         self.assertIsNone(self.module.latest_deltas)
+        self.assertEqual(
+            self.handle.diagnostics()["latest_layer_diagnostics"],
+            {1: None, 3: None},
+        )
+
+    def test_applied_delta_reports_exact_detached_magnitude_values(self):
+        hidden_states = torch.tensor(
+            [[[3.0, 4.0, 0.0, 0.0]]],
+            requires_grad=True,
+        )
+        layer_delta = torch.tensor([[[0.0, 0.0, 6.0, 8.0]]])
+        self.module.latest_deltas = torch.stack(
+            (layer_delta, torch.zeros_like(layer_delta)),
+            dim=-1,
+        ).requires_grad_()
+
+        result = self.module.apply_delta(1, hidden_states)
+
+        torch.testing.assert_close(result, hidden_states + layer_delta)
+        self.assertEqual(
+            self.handle.diagnostics()["latest_layer_diagnostics"],
+            {
+                1: {
+                    "delta_norm": 10.0,
+                    "hidden_state_norm": 5.0,
+                    "delta_to_hidden_ratio": 2.0,
+                },
+                3: None,
+            },
+        )
+        self.assertIsInstance(
+            self.handle.diagnostics()["latest_layer_diagnostics"][1][
+                "delta_norm"
+            ],
+            float,
+        )
+        result.sum().backward()
+        torch.testing.assert_close(
+            hidden_states.grad,
+            torch.ones_like(hidden_states),
+        )
+        torch.testing.assert_close(
+            self.module.latest_deltas.grad[..., 0],
+            torch.ones_like(layer_delta),
+        )
+
+    def test_zero_hidden_norm_produces_finite_ratio(self):
+        layer_delta = torch.ones(1, 1, 4)
+        self.module.latest_deltas = torch.stack(
+            (layer_delta, torch.zeros_like(layer_delta)),
+            dim=-1,
+        )
+
+        self.module.apply_delta(1, torch.zeros(1, 1, 4))
+
+        ratio = self.handle.diagnostics()[
+            "latest_layer_diagnostics"
+        ][1]["delta_to_hidden_ratio"]
+        self.assertTrue(torch.isfinite(torch.tensor(ratio)).item())
+
+    def test_layer_diagnostics_are_defensive_copies(self):
+        self.module.compute(torch.randn(1, 1, 4))
+        self.module.apply_delta(1, torch.randn(1, 1, 4))
+        diagnostics = self.handle.diagnostics()
+
+        diagnostics["latest_layer_diagnostics"][1]["delta_norm"] = -1.0
+
+        self.assertNotEqual(
+            self.handle.diagnostics()["latest_layer_diagnostics"][1][
+                "delta_norm"
+            ],
+            -1.0,
+        )
 
     def test_apply_delta_rejects_non_target_layer(self):
         self.module.compute(torch.randn(2, 5, 4))

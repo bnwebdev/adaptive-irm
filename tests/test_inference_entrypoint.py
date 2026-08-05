@@ -157,7 +157,15 @@ class InferenceEntrypointTest(unittest.TestCase):
             "configured prompt",
             "irm text",
             [2],
-            {},
+            {
+                "latest_layer_diagnostics": {
+                    1: {
+                        "delta_norm": 2.0,
+                        "hidden_state_norm": 4.0,
+                        "delta_to_hidden_ratio": 0.5,
+                    }
+                }
+            },
         )
         inference_runner_class.return_value.compare.return_value = [
             ComparisonResult(
@@ -174,6 +182,11 @@ class InferenceEntrypointTest(unittest.TestCase):
 
         self.assertIn("[base] configured prompt", output.getvalue())
         self.assertIn("[irm] configured prompt", output.getvalue())
+        self.assertIn(
+            "[irm-diagnostics] layer 1: delta_norm=2, "
+            "hidden_state_norm=4, ratio=0.5",
+            output.getvalue(),
+        )
         self.assertEqual(
             checkpoint_io_class.return_value.load.call_count,
             2,
@@ -415,6 +428,7 @@ class InferenceEntrypointTest(unittest.TestCase):
                     prompts=("configured prompt",),
                 )
             ),
+            output=SimpleNamespace(enable_irm_logging=True),
         )
 
 

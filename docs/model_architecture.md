@@ -101,7 +101,7 @@ None of these orchestration components branches on `llama` or `gpt2`.
 ## Model-Independent Injection Contract
 
 `src/injection/` now owns the model-independent injection boundary.
-`InjectionModule` defines computation, layer application, activation, and tensor
+`InjectionModule` defines computation, layer application, activation, and
 diagnostics. `InjectionHandle` is the supported external API: it exposes only the
 injection parameters, enables or disables application, scopes context signals,
 returns diagnostics, and can invoke an optional detach callback. Production
@@ -274,8 +274,21 @@ Injection is enabled by default. `InjectionHandle.disable()` preserves computati
 and the latest diagnostic deltas but makes target-layer application return the
 unmodified hidden states; `enable()` restores delta addition.
 
-`FeedForwardIRM.diagnostics()` returns its latest delta tensor without converting,
-writing, or visualizing it. Its cached deltas are cleared at the start of every
-provider-path model forward so a failed or out-of-order hook cannot reuse values from
-a previous request. Diagnostics remain in memory; the injection module has no
-filesystem or plotting dependency.
+For every enabled target-layer application, `FeedForwardIRM` measures the aggregate
+vector norm of the detached delta, the aggregate vector norm of the detached target
+hidden states before addition, and their ratio. A fixed epsilon protects the ratio
+when the hidden-state norm is zero. The measurements are observation-only scalar
+floats: they do not retain computation graphs or change the applied delta, output
+tensor, gradient path, device, or dtype.
+
+`FeedForwardIRM.diagnostics()` continues returning its latest delta tensor and also
+returns `latest_layer_diagnostics`, keyed by every configured target-layer index.
+An unapplied target is represented by `None`; an applied target contains
+`delta_norm`, `hidden_state_norm`, and `delta_to_hidden_ratio`. The nested diagnostic
+maps are defensive copies, so callers cannot mutate the module's state.
+
+Cached deltas and per-layer measurements are cleared together at the start of every
+provider-path model forward. This prevents a failed, disabled, or out-of-order hook
+and a later generation request from reporting values from an earlier forward.
+Diagnostics do not accumulate history and the injection module has no filesystem or
+plotting dependency.

@@ -3,6 +3,10 @@ from typing import Any
 import torch
 from torch import nn
 
+from injection.calculate_delta_magnitude_diagnostic import (
+    calculate_delta_magnitude_diagnostic,
+)
+from injection.diagnostic_constants import LATEST_LAYER_DIAGNOSTICS
 from injection.injection_module import InjectionModule
 
 
@@ -26,6 +30,10 @@ class FeedForwardIRM(InjectionModule):
         self.signal_dimension = signal_dimension
         self.enabled = True
         self.latest_deltas: torch.Tensor | None = None
+        self.latest_layer_diagnostics: dict[
+            int,
+            dict[str, float] | None,
+        ] = self._empty_layer_diagnostics()
         self._context_signals: torch.Tensor | None = None
 
         expanded_size = hidden_size * size_modifier
@@ -110,6 +118,12 @@ class FeedForwardIRM(InjectionModule):
                 "IRM delta shape does not match hidden-state shape"
             )
 
+        self.latest_layer_diagnostics[layer_index] = (
+            calculate_delta_magnitude_diagnostic(
+                layer_delta,
+                hidden_states,
+            )
+        )
         return hidden_states + layer_delta
 
     def set_enabled(self, enabled: bool) -> None:
@@ -119,10 +133,31 @@ class FeedForwardIRM(InjectionModule):
         return {
             "latest_deltas": self.latest_deltas,
             "context_signals": self._context_signals,
+            LATEST_LAYER_DIAGNOSTICS: {
+                layer_index: (
+                    dict(layer_diagnostic)
+                    if layer_diagnostic is not None
+                    else None
+                )
+                for layer_index, layer_diagnostic in (
+                    self.latest_layer_diagnostics.items()
+                )
+            },
         }
 
     def clear_cached_deltas(self) -> None:
         self.latest_deltas = None
+        self.latest_layer_diagnostics = (
+            self._empty_layer_diagnostics()
+        )
+
+    def _empty_layer_diagnostics(
+        self,
+    ) -> dict[int, dict[str, float] | None]:
+        return {
+            layer_index: None
+            for layer_index in self.target_layers
+        }
 
     def _build_network_input(
         self,

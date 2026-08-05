@@ -119,6 +119,18 @@ Base diagnostics are `None`; IRM diagnostics come through the bundle's public
 transient signal tensor. Compare mode pairs these values in immutable
 `ComparisonResult` objects. Printed results start with `[base]` or `[irm]`.
 
+When `output.enable_irm_logging: true`, IRM and comparison modes print one additional
+`[irm-diagnostics]` line after each IRM result. Every configured target layer reports
+its latest aggregate delta norm, pre-addition hidden-state norm, and
+delta-to-hidden ratio; a target not applied in the final model forward is printed as
+`not applied`. With cached generation, these values describe the final incremental
+forward for that request. Each result owns a defensive scalar snapshot, and the next
+request cannot overwrite it. Base mode never prints an IRM diagnostic line.
+
+```text
+[irm-diagnostics] layer 8: delta_norm=12.4, hidden_state_norm=98.1, ratio=0.126402
+```
+
 The legacy hardcoded prompt list, named `hf_load`/`static_load`/`irm_load` branches,
 SentencePiece-specific inference branch, private tokenizer `_decode()` call, and
 direct `model.log_irm()` call are no longer part of production inference.

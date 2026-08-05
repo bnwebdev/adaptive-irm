@@ -3,6 +3,9 @@ import torch
 from checkpoints import CheckpointIO
 from configuration import load_experiment_config
 from inference import InferenceRunner
+from inference.format_layer_diagnostics import (
+    format_layer_diagnostics,
+)
 from inference.resolve_generation_requests import (
     resolve_generation_requests,
 )
@@ -103,6 +106,12 @@ def main() -> None:
                 f"[{result.variant.value}] {result.prompt}\n"
                 f"{result.generated_text}"
             )
+            if configuration.output.enable_irm_logging:
+                print(
+                    format_layer_diagnostics(
+                        result.injection_diagnostics
+                    )
+                )
         return
 
     base_bundle = model_factory.create_bundle(
@@ -132,6 +141,12 @@ def main() -> None:
             f"{comparison.prompt}\n"
             f"{comparison.irm_result.generated_text}"
         )
+        if configuration.output.enable_irm_logging:
+            print(
+                format_layer_diagnostics(
+                    comparison.irm_result.injection_diagnostics
+                )
+            )
 
 
 if __name__ == "__main__":

@@ -94,6 +94,7 @@ class InferenceRunnerTest(unittest.TestCase):
             {
                 "latest_deltas": None,
                 "context_signals": None,
+                "latest_layer_diagnostics": {0: None},
             },
         )
 
@@ -366,6 +367,8 @@ class InferenceRunnerTest(unittest.TestCase):
         )
         observed_context_signals = []
         original_compute = injection.module.compute
+        original_generate = model.generate
+        generation_count = 0
 
         def observe_compute(source_hidden_states):
             observed_context_signals.append(
@@ -373,24 +376,61 @@ class InferenceRunnerTest(unittest.TestCase):
             )
             original_compute(source_hidden_states)
 
+        def generate_with_second_request_disabled(**arguments):
+            nonlocal generation_count
+            generation_count += 1
+            if generation_count == 2:
+                injection.disable()
+            return original_generate(**arguments)
+
         with patch.object(
             injection.module,
             "compute",
             side_effect=observe_compute,
+        ), patch.object(
+            model,
+            "generate",
+            side_effect=generate_with_second_request_disabled,
         ):
-            InferenceRunner().generate(
+            results = InferenceRunner().generate(
                 bundle,
-                (GenerationRequest("prompt", (0.3, 0.7)),),
+                (
+                    GenerationRequest("first", (0.3, 0.7)),
+                    GenerationRequest("second", (0.8, 0.2)),
+                ),
                 InferenceSpec(max_new_tokens=2, do_sample=False),
                 self.device,
             )
 
-        self.assertGreaterEqual(len(observed_context_signals), 2)
-        for observed_signals in observed_context_signals:
-            torch.testing.assert_close(
-                observed_signals,
-                torch.tensor([[0.3, 0.7]]),
+        self.assertGreaterEqual(len(observed_context_signals), 4)
+        self.assertTrue(
+            any(
+                torch.equal(
+                    observed_signals,
+                    torch.tensor([[0.3, 0.7]]),
+                )
+                for observed_signals in observed_context_signals
             )
+        )
+        self.assertTrue(
+            any(
+                torch.equal(
+                    observed_signals,
+                    torch.tensor([[0.8, 0.2]]),
+                )
+                for observed_signals in observed_context_signals
+            )
+        )
+        self.assertIsNotNone(
+            results[0].injection_diagnostics[
+                "latest_layer_diagnostics"
+            ][1]
+        )
+        self.assertIsNone(
+            results[1].injection_diagnostics[
+                "latest_layer_diagnostics"
+            ][1]
+        )
         self.assertIsNone(injection.diagnostics()["context_signals"])
 
     @staticmethod
