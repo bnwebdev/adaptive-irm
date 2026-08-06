@@ -40,6 +40,11 @@
    - Task 0: Correct causal language-model label alignment [DONE]
    - Task 1: Exclude padded targets from language-model loss [DONE]
    - Task 2: Add IRM delta magnitude diagnostics [DONE]
+7. Crisis Dataset Comparison Experiment [TODO]
+   - Task 0: Add dataset-driven inference and CSV output [TODO]
+   - Task 1: Prepare the held-out crisis inference dataset [TODO]
+   - Task 2: Run and import the paired crisis inference artifact [TODO]
+   - Task 3: Record external semantic-similarity comparison [TODO]
 
 ## Actual In-Progress Task
 
