@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from pathlib import Path
 
 from configuration.generation_request import GenerationRequest
 
@@ -12,3 +13,4 @@ class InferenceSpec:
     repetition_penalty: float | None = None
     prompts: tuple[str, ...] = ()
     requests: tuple[GenerationRequest, ...] = ()
+    dataset_path: Path | None = None

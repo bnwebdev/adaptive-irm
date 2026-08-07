@@ -28,11 +28,12 @@ python3 src/injected_inference.py \
   --prompt "Second prompt"
 ```
 
-At least one configured or command-line prompt is required. All modes load the
-validated `ExperimentConfig` and construct models and tokenizers only through the
-shared `ModelFactory`. The script contains orchestration and labeled printing; it
-does not import a concrete Llama or GPT-2 model or tokenizer. The same commands
-support `llama2_7b_chat`, `llama2_13b_chat`, and `gpt2_base`.
+At least one configured request, configured dataset row, or command-line prompt
+is required. All modes load the validated `ExperimentConfig` and construct models
+and tokenizers only through the shared `ModelFactory`. The script contains
+orchestration and labeled printing; it does not import a concrete Llama or GPT-2
+model or tokenizer. The same commands support `llama2_7b_chat`,
+`llama2_13b_chat`, and `gpt2_base`.
 
 Base mode creates a `ModelVariant.BASE` bundle and loads `model.weights_path` when
 that optional path is configured. IRM mode creates a `ModelVariant.IRM` bundle from
@@ -42,6 +43,41 @@ whose resolved profile names differ.
 
 CUDA is selected when `torch.cuda.is_available()` is true; otherwise inference uses
 CPU.
+
+## Dataset-Driven Comparison
+
+Large comparisons can use `inference.dataset_path` instead of listing prompts or
+requests in YAML. The CSV header must be exactly `question`, followed by the
+configured `data.signal_columns` in their existing order for a positive signal
+dimension. A zero-signal input contains only `question`.
+
+```csv
+question,wildfires,cyclones,earthquakes,hurricanes,floods
+How can emergency responders help?,1,0,0,0,0
+```
+
+The reader preserves row order, requires at least one row, rejects missing,
+extra, reordered, or duplicate columns, and reports invalid questions or signals
+with their file and CSV row number. Signal values use the same finite `[0, 1]`
+validation as configured requests. Dataset input, configured prompts, and
+configured requests are mutually exclusive. Repeated command-line `--prompt`
+options still override the configured dataset for one run.
+
+Output destinations are independent:
+
+```yaml
+output:
+  root_directory: runs/crisis
+  experiment_name: crisis
+  console: false
+  file: runs/crisis/comparison.csv
+```
+
+`console` defaults to `true`, while `file` defaults to absent. Disabling console
+without configuring a file is invalid. File output currently requires
+`--variant compare` and writes `question`, `base_response`, `irm_response`, then
+the configured signal columns. Standard CSV quoting preserves commas, quotes, and
+newlines in generated text. Parent directories are created when needed.
 
 Adaptive IRM and compare modes consume `inference.requests`, where every prompt
 has an ordered vector matching `irm.signal_dimension`. Command-line adaptive
@@ -113,7 +149,10 @@ original vectors, so generation settings and token inputs remain comparable with
 passing adaptive context into the base model.
 
 Each generation returns an immutable `GenerationResult` containing the variant,
-prompt, decoded text, generated token IDs, and optional injection diagnostics.
+prompt, decoded response text, generated response token IDs, and optional
+injection diagnostics. The response tokens are the newly generated suffix; the
+input prompt tokens are excluded so paired response comparisons are not biased by
+their shared prompt.
 Base diagnostics are `None`; IRM diagnostics come through the bundle's public
 `InjectionHandle` after its request scope has exited, so they never retain the
 transient signal tensor. Compare mode pairs these values in immutable

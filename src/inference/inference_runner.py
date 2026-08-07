@@ -98,7 +98,10 @@ class InferenceRunner:
                     **generation_arguments,
                 )
 
-            generated_token_ids = generated_ids[0].tolist()
+            generated_token_ids = generated_ids[
+                0,
+                prompt_token_count:,
+            ].tolist()
             generated_text = model_bundle.tokenizer.decode(
                 generated_token_ids,
                 skip_special_tokens=True,

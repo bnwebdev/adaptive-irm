@@ -109,6 +109,9 @@ class ExperimentConfigurationTest(unittest.TestCase):
         self.assertFalse(configuration.data.signal_stratification.enabled)
         self.assertEqual(configuration.inference.prompts, ("Example prompt",))
         self.assertEqual(configuration.inference.requests, ())
+        self.assertIsNone(configuration.inference.dataset_path)
+        self.assertTrue(configuration.output.console)
+        self.assertIsNone(configuration.output.file_path)
         with self.assertRaises(FrozenInstanceError):
             configuration.runtime.devices = 2
 
@@ -279,8 +282,99 @@ class ExperimentConfigurationTest(unittest.TestCase):
 
         self.assert_configuration_error(
             configuration,
-            r"inference\.prompts and inference\.requests cannot be combined",
+            r"inference\.prompts, inference\.requests, and "
+            r"inference\.dataset_path are mutually exclusive",
         )
+
+    def test_dataset_path_loads_with_file_output(self):
+        configuration = copy.deepcopy(self.configuration)
+        configuration["inference"] = {
+            "dataset_path": "datasets/comparison.csv",
+        }
+        configuration["output"]["console"] = False
+        configuration["output"]["file"] = "runs/comparison.csv"
+
+        loaded_configuration = self.write_and_load(configuration)
+
+        self.assertEqual(
+            loaded_configuration.inference.dataset_path,
+            Path("datasets/comparison.csv"),
+        )
+        self.assertFalse(loaded_configuration.output.console)
+        self.assertEqual(
+            loaded_configuration.output.file_path,
+            Path("runs/comparison.csv"),
+        )
+
+    def test_dataset_path_is_mutually_exclusive_with_other_inputs(self):
+        for input_name, input_value in (
+            ("prompts", []),
+            ("requests", []),
+        ):
+            with self.subTest(input_name=input_name):
+                configuration = copy.deepcopy(self.configuration)
+                configuration["inference"] = {
+                    "dataset_path": "datasets/comparison.csv",
+                    input_name: input_value,
+                }
+
+                self.assert_configuration_error(
+                    configuration,
+                    r"inference\.prompts, inference\.requests, and "
+                    r"inference\.dataset_path are mutually exclusive",
+                )
+
+    def test_dataset_path_must_be_a_non_empty_path(self):
+        for invalid_path in ("", " ", 3, True):
+            with self.subTest(invalid_path=invalid_path):
+                configuration = copy.deepcopy(self.configuration)
+                configuration["inference"] = {
+                    "dataset_path": invalid_path,
+                }
+
+                self.assert_configuration_error(
+                    configuration,
+                    r"inference\.dataset_path must be a non-empty path string",
+                )
+
+    def test_adaptive_dataset_path_requires_data_signal_columns(self):
+        configuration = copy.deepcopy(self.configuration)
+        configuration["irm"]["signal_dimension"] = 1
+        del configuration["data"]
+        configuration["inference"] = {
+            "dataset_path": "datasets/comparison.csv",
+        }
+
+        self.assert_configuration_error(
+            configuration,
+            r"inference\.dataset_path with a positive "
+            r"irm\.signal_dimension requires data\.signal_columns",
+        )
+
+    def test_output_console_and_file_destinations_are_validated(self):
+        invalid_values = (
+            (
+                {"console": "false"},
+                r"output\.console must be a boolean",
+            ),
+            (
+                {"file": " "},
+                r"output\.file must be a non-empty path string",
+            ),
+            (
+                {"console": False},
+                r"output must enable console or configure file",
+            ),
+        )
+        for output_values, expected_message in invalid_values:
+            with self.subTest(output_values=output_values):
+                configuration = copy.deepcopy(self.configuration)
+                configuration["output"].update(output_values)
+
+                self.assert_configuration_error(
+                    configuration,
+                    expected_message,
+                )
 
     def test_adaptive_dimension_rejects_prompt_only_inference(self):
         configuration = copy.deepcopy(self.configuration)

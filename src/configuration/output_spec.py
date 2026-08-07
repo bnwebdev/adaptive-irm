@@ -7,3 +7,5 @@ class OutputSpec:
     root_directory: Path
     experiment_name: str
     enable_irm_logging: bool = False
+    console: bool = True
+    file_path: Path | None = None

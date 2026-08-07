@@ -24,9 +24,12 @@ configuration = load_experiment_config(
 `SignalStratificationSpec`. YAML lists for IRM target layers, data signal columns,
 inference prompts, requests, and request signals become tuples so collection
 contents are immutable as well.
-`RuntimeSpec` contains only the local trainer accelerator, device count, node
-count, and random seed. Cluster-environment selection is not part of the active
-runtime configuration.
+`InferenceSpec.dataset_path` is an optional `Path`, and `OutputSpec.file_path`
+is the optional persisted comparison CSV destination. `OutputSpec.console`
+controls terminal emission and defaults to `true`, preserving existing
+configurations. `RuntimeSpec` contains only the local trainer accelerator, device
+count, node count, and random seed. Cluster-environment selection is not part of
+the active runtime configuration.
 
 Only `model` and `output` are required while loading. `runtime` receives defaults
 when omitted; `irm`, `data`, `training`, and `inference` are optional because the
@@ -144,6 +147,36 @@ clamps, pads, truncates, or infers a vector. `inference.prompts` and
 `inference.requests` cannot appear together. Prompt-only inference remains valid
 when the dimension is zero, while prompt values for a positive dimension must be
 expressed as requests so no adaptive execution can omit its context.
+
+For dataset-driven inference, `inference.dataset_path` is a third input form and
+cannot be combined with configured `prompts` or `requests`:
+
+```yaml
+inference:
+  dataset_path: datasets/crisis/comparison_input.csv
+  max_new_tokens: 32
+  do_sample: false
+
+output:
+  root_directory: runs/crisis
+  experiment_name: crisis
+  console: false
+  file: runs/crisis/comparison.csv
+```
+
+The input CSV header must be exactly `question` followed by
+`data.signal_columns` in configured order. Zero-signal dataset inference requires
+only `question`. Every question must be non-empty, every adaptive value must be a
+finite number in `[0, 1]`, and the file must contain at least one data row. A
+positive `irm.signal_dimension` requires a `data` section so the column names are
+defined. Repeated command-line `--prompt` values continue to override the
+configured dataset input for an individual invocation.
+
+`output.console` defaults to `true`. `output.file` is optional and currently
+persists only `--variant compare` results. At least one destination must be
+enabled. The comparison CSV contains `question`, `base_response`, `irm_response`,
+then the configured signal columns. The two response columns contain newly
+generated text only, without the shared prompt prefix.
 
 Signal columns, enabled stratification, and requests require an `irm` section.
 Configuration files that omit `irm` retain their existing prompt-only behavior.

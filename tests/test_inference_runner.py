@@ -49,14 +49,14 @@ class InferenceRunnerTest(unittest.TestCase):
         self.assertEqual(results[0].variant, ModelVariant.BASE)
         self.assertEqual(results[0].prompt, "same prompt")
         self.assertEqual(results[0].generated_text, "base text")
-        self.assertEqual(results[0].generated_token_ids, [1, 2, 3])
+        self.assertEqual(results[0].generated_token_ids, [3])
         self.assertIsNone(results[0].injection_diagnostics)
         bundle.tokenizer.assert_called_once_with(
             "same prompt",
             return_tensors="pt",
         )
         bundle.tokenizer.decode.assert_called_once_with(
-            [1, 2, 3],
+            [3],
             skip_special_tokens=True,
         )
         generation_arguments = (

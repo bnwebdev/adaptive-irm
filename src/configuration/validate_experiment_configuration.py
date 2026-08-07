@@ -34,6 +34,15 @@ def validate_experiment_configuration(configuration: ExperimentConfig) -> None:
 
     if inference is None:
         return
+    if (
+        signal_dimension > 0
+        and inference.dataset_path is not None
+        and data is None
+    ):
+        raise ConfigurationError(
+            "inference.dataset_path with a positive irm.signal_dimension "
+            "requires data.signal_columns"
+        )
     if signal_dimension > 0 and inference.prompts:
         raise ConfigurationError(
             "inference.prompts is valid only when irm.signal_dimension is 0; "

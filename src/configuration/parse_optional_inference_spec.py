@@ -1,9 +1,11 @@
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from configuration.configuration_error import ConfigurationError
 from configuration.configuration_keys import (
     DO_SAMPLE,
+    DATASET_PATH,
     INFERENCE,
     MAX_NEW_TOKENS,
     PROMPT,
@@ -70,9 +72,24 @@ def parse_optional_inference_spec(raw_inference: Any) -> InferenceSpec | None:
             f"{INFERENCE}.{REPETITION_PENALTY} must be a positive number or null"
         )
 
-    if PROMPTS in raw_inference and REQUESTS in raw_inference:
+    configured_input_keys = tuple(
+        input_key
+        for input_key in (PROMPTS, REQUESTS, DATASET_PATH)
+        if input_key in raw_inference
+    )
+    if len(configured_input_keys) > 1:
         raise ConfigurationError(
-            f"{INFERENCE}.{PROMPTS} and {INFERENCE}.{REQUESTS} cannot be combined"
+            f"{INFERENCE}.{PROMPTS}, {INFERENCE}.{REQUESTS}, and "
+            f"{INFERENCE}.{DATASET_PATH} are mutually exclusive"
+        )
+
+    raw_dataset_path = raw_inference.get(DATASET_PATH)
+    if raw_dataset_path is not None and (
+        not isinstance(raw_dataset_path, str)
+        or not raw_dataset_path.strip()
+    ):
+        raise ConfigurationError(
+            f"{INFERENCE}.{DATASET_PATH} must be a non-empty path string or null"
         )
 
     prompts = raw_inference.get(PROMPTS, [])
@@ -122,4 +139,9 @@ def parse_optional_inference_spec(raw_inference: Any) -> InferenceSpec | None:
         ),
         prompts=tuple(prompts),
         requests=tuple(requests),
+        dataset_path=(
+            Path(raw_dataset_path)
+            if raw_dataset_path is not None
+            else None
+        ),
     )

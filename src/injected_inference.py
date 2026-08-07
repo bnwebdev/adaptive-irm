@@ -1,8 +1,11 @@
 import torch
 
 from checkpoints import CheckpointIO
+from configuration import GenerationRequest
 from configuration import load_experiment_config
 from inference import InferenceRunner
+from inference import load_generation_requests_from_csv
+from inference import write_comparison_results_csv
 from inference.format_layer_diagnostics import (
     format_layer_diagnostics,
 )
@@ -41,17 +44,48 @@ def main() -> None:
         if configuration.irm is not None
         else 0
     )
-    requests = resolve_generation_requests(
-        inference_spec=configuration.inference,
-        command_prompts=arguments.prompts,
-        command_signal_vectors=arguments.signal_vectors,
-        signal_dimension=signal_dimension,
-        variant=arguments.variant,
+    signal_columns = (
+        configuration.data.signal_columns
+        if configuration.data is not None
+        else ()
     )
+    if (
+        configuration.inference.dataset_path is not None
+        and arguments.prompts is None
+        and arguments.signal_vectors is None
+    ):
+        dataset_requests = load_generation_requests_from_csv(
+            dataset_path=configuration.inference.dataset_path,
+            signal_columns=signal_columns,
+            signal_dimension=signal_dimension,
+        )
+        requests = (
+            tuple(
+                GenerationRequest(prompt=request.prompt)
+                for request in dataset_requests
+            )
+            if arguments.variant == "base"
+            else dataset_requests
+        )
+    else:
+        requests = resolve_generation_requests(
+            inference_spec=configuration.inference,
+            command_prompts=arguments.prompts,
+            command_signal_vectors=arguments.signal_vectors,
+            signal_dimension=signal_dimension,
+            variant=arguments.variant,
+        )
     if not requests:
         raise ValueError(
             "At least one request is required through inference.prompts, "
-            "inference.requests, or --prompt"
+            "inference.requests, inference.dataset_path, or --prompt"
+        )
+    if (
+        configuration.output.file_path is not None
+        and arguments.variant != "compare"
+    ):
+        raise ValueError(
+            "output.file requires --variant compare"
         )
 
     model_factory = create_model_factory()
@@ -77,11 +111,12 @@ def main() -> None:
             configuration.inference,
             device,
         )
-        for result in results:
-            print(
-                f"[{result.variant.value}] {result.prompt}\n"
-                f"{result.generated_text}"
-            )
+        if configuration.output.console:
+            for result in results:
+                print(
+                    f"[{result.variant.value}] {result.prompt}\n"
+                    f"{result.generated_text}"
+                )
         return
 
     irm_bundle = model_factory.create_bundle(
@@ -101,17 +136,18 @@ def main() -> None:
             configuration.inference,
             device,
         )
-        for result in results:
-            print(
-                f"[{result.variant.value}] {result.prompt}\n"
-                f"{result.generated_text}"
-            )
-            if configuration.output.enable_irm_logging:
+        if configuration.output.console:
+            for result in results:
                 print(
-                    format_layer_diagnostics(
-                        result.injection_diagnostics
-                    )
+                    f"[{result.variant.value}] {result.prompt}\n"
+                    f"{result.generated_text}"
                 )
+                if configuration.output.enable_irm_logging:
+                    print(
+                        format_layer_diagnostics(
+                            result.injection_diagnostics
+                        )
+                    )
         return
 
     base_bundle = model_factory.create_bundle(
@@ -130,23 +166,31 @@ def main() -> None:
         configuration.inference,
         device,
     )
-    for comparison in comparisons:
-        print(
-            f"[{comparison.base_result.variant.value}] "
-            f"{comparison.prompt}\n"
-            f"{comparison.base_result.generated_text}"
-        )
-        print(
-            f"[{comparison.irm_result.variant.value}] "
-            f"{comparison.prompt}\n"
-            f"{comparison.irm_result.generated_text}"
-        )
-        if configuration.output.enable_irm_logging:
+    if configuration.output.console:
+        for comparison in comparisons:
             print(
-                format_layer_diagnostics(
-                    comparison.irm_result.injection_diagnostics
-                )
+                f"[{comparison.base_result.variant.value}] "
+                f"{comparison.prompt}\n"
+                f"{comparison.base_result.generated_text}"
             )
+            print(
+                f"[{comparison.irm_result.variant.value}] "
+                f"{comparison.prompt}\n"
+                f"{comparison.irm_result.generated_text}"
+            )
+            if configuration.output.enable_irm_logging:
+                print(
+                    format_layer_diagnostics(
+                        comparison.irm_result.injection_diagnostics
+                    )
+                )
+    if configuration.output.file_path is not None:
+        write_comparison_results_csv(
+            output_path=configuration.output.file_path,
+            comparisons=comparisons,
+            requests=requests,
+            signal_columns=signal_columns,
+        )
 
 
 if __name__ == "__main__":

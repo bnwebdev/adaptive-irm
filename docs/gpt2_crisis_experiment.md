@@ -83,6 +83,23 @@ its IRM branch the configured five-value vector. Review whether changing only
 the active signal produces crisis-specific language while preserving fluency
 and the prompt's requested response focus.
 
+## Dataset Comparison Follow-Up
+
+The comprehensive comparison is specified in
+`plans/crisis_dataset_comparison_experiment.md`. Inference supports a CSV dataset
+with `question` followed by the five signal columns in the fixed order above.
+Paired compare output can be written directly to CSV with columns:
+
+```text
+question,base_response,irm_response,wildfires,cyclones,earthquakes,hurricanes,floods
+```
+
+Console printing is independently configurable. Response columns contain only
+newly generated text, excluding the identical question prefix. The held-out input
+CSV will be produced in the next approved task from saved train/test split indices
+and the original TSV; no evaluation rows are created as part of the inference
+feature task.
+
 ## Current Status
 
 The experiment configuration, execution plan, and portable Task 0 dataset

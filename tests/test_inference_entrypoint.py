@@ -192,6 +192,100 @@ class InferenceEntrypointTest(unittest.TestCase):
             2,
         )
 
+    @patch("injected_inference.write_comparison_results_csv")
+    @patch("injected_inference.load_generation_requests_from_csv")
+    @patch("injected_inference.torch.cuda.is_available")
+    @patch("injected_inference.InferenceRunner")
+    @patch("injected_inference.CheckpointIO")
+    @patch("injected_inference.create_model_factory")
+    @patch("injected_inference.load_experiment_config")
+    @patch("injected_inference.parse_inference_arguments")
+    def test_compare_mode_loads_dataset_and_writes_csv_without_console(
+        self,
+        parse_arguments,
+        load_configuration,
+        create_factory,
+        checkpoint_io_class,
+        inference_runner_class,
+        cuda_available,
+        load_dataset_requests,
+        write_comparison_results,
+    ):
+        requests = (
+            GenerationRequest("First", (1.0, 0.0)),
+            GenerationRequest("Second", (0.0, 1.0)),
+        )
+        configuration = self.create_configuration(
+            signal_dimension=2,
+            inference_spec=InferenceSpec(
+                dataset_path=Path("datasets/comparison.csv"),
+            ),
+        )
+        configuration.output.console = False
+        configuration.output.file_path = Path("runs/comparison.csv")
+        parse_arguments.return_value = argparse.Namespace(
+            configuration_path=Path("adaptive.yaml"),
+            variant="compare",
+            prompts=None,
+            signal_vectors=None,
+        )
+        load_configuration.return_value = configuration
+        load_dataset_requests.return_value = requests
+        create_factory.return_value.create_bundle.side_effect = [
+            Mock(),
+            Mock(),
+        ]
+        comparisons = [Mock(), Mock()]
+        inference_runner_class.return_value.compare.return_value = comparisons
+        cuda_available.return_value = False
+
+        output = io.StringIO()
+        with redirect_stdout(output):
+            injected_inference.main()
+
+        self.assertEqual(output.getvalue(), "")
+        load_dataset_requests.assert_called_once_with(
+            dataset_path=Path("datasets/comparison.csv"),
+            signal_columns=("signal_0", "signal_1"),
+            signal_dimension=2,
+        )
+        inference_runner_class.return_value.compare.assert_called_once_with(
+            ANY,
+            ANY,
+            requests,
+            configuration.inference,
+            ANY,
+        )
+        write_comparison_results.assert_called_once_with(
+            output_path=Path("runs/comparison.csv"),
+            comparisons=comparisons,
+            requests=requests,
+            signal_columns=("signal_0", "signal_1"),
+        )
+
+    @patch("injected_inference.load_experiment_config")
+    @patch("injected_inference.parse_inference_arguments")
+    def test_file_output_requires_compare_variant(
+        self,
+        parse_arguments,
+        load_configuration,
+    ):
+        configuration = self.create_configuration()
+        configuration.output.file_path = Path("runs/output.csv")
+        parse_arguments.return_value = argparse.Namespace(
+            configuration_path=Path("experiment.yaml"),
+            variant="base",
+            prompts=None,
+            signal_vectors=None,
+        )
+        load_configuration.return_value = configuration
+
+        with self.assertRaisesRegex(
+            ValueError,
+            r"output\.file requires --variant compare",
+        ):
+            injected_inference.main()
+
     @patch("injected_inference.torch.cuda.is_available")
     @patch("injected_inference.InferenceRunner")
     @patch("injected_inference.CheckpointIO")
@@ -428,7 +522,17 @@ class InferenceEntrypointTest(unittest.TestCase):
                     prompts=("configured prompt",),
                 )
             ),
-            output=SimpleNamespace(enable_irm_logging=True),
+            data=SimpleNamespace(
+                signal_columns=tuple(
+                    f"signal_{signal_index}"
+                    for signal_index in range(signal_dimension)
+                ),
+            ),
+            output=SimpleNamespace(
+                enable_irm_logging=True,
+                console=True,
+                file_path=None,
+            ),
         )
 
 

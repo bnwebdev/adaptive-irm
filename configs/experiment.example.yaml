@@ -12,3 +12,4 @@ inference:
 output:
   root_directory: ../runs/example
   experiment_name: example
+  console: true
