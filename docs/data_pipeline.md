@@ -96,6 +96,18 @@ model construction it verifies that all three prepared paths exist. A missing fi
 raises `MissingPreparedDatasetError` with the preparation command and every missing
 path.
 
+## Held-Out Crisis Question Export
+
+`src/prepare_crisis_comparison_dataset.py` is a retained experiment script that
+builds an inference CSV from the exact saved crisis train/test membership. It uses
+`build_prepared_dataset_paths`, reads original source positions from the prepared
+`Index` columns, and never reconstructs or reruns the split. Test questions are
+removed when their trimmed, whitespace-collapsed, Unicode-case-folded value occurs
+in training, then deduplicated in saved test order. The output retains the first
+question's original spelling and creates one-hot columns in the configured crisis
+signal order. See `docs/gpt2_crisis_experiment.md` for the required paths, command,
+schema, and audit output.
+
 ## Dataset Items and Batching
 
 `src/lightning/data_set.py:DataSet` reads token lists through the shared

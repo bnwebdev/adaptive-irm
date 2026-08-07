@@ -96,12 +96,47 @@ question,base_response,irm_response,wildfires,cyclones,earthquakes,hurricanes,fl
 
 Console printing is independently configurable. Response columns contain only
 newly generated text, excluding the identical question prefix. The held-out input
-CSV will be produced in the next approved task from saved train/test split indices
-and the original TSV; no evaluation rows are created as part of the inference
-feature task.
+CSV is produced by the retained preparation script from saved train/test split
+indices and the original TSV; it never recomputes split membership.
+
+The preparation device must contain these exact inputs:
+
+```text
+datasets/crisis/target-dataset.tsv
+datasets/crisis/tokenized/dataset_train.pkl
+datasets/crisis/tokenized/dataset_test.pkl
+```
+
+Copy the two prepared pickle files from the completed training run into the paths
+derived from the experiment configuration, then run:
+
+```bash
+python src/prepare_crisis_comparison_dataset.py \
+  configs/gpt2_crisis_5_signals_all_layers.yaml \
+  datasets/crisis/target-dataset.tsv \
+  datasets/crisis/comparison_input.csv
+```
+
+The script maps each saved `Index` position back to `generated_question` and
+`crisis_type` in the TSV. It normalizes questions only for comparison by trimming,
+collapsing whitespace, and applying Unicode case folding. Test questions found in
+training are removed; remaining test questions are deduplicated in saved test
+order while their original spelling is preserved. The output schema is:
+
+```text
+question,wildfires,cyclones,earthquakes,hurricanes,floods
+```
+
+Every output row has exactly one active signal. The command refuses to replace an
+existing CSV unless `--force` is supplied and prints raw split sizes, overlap and
+duplicate removals, final size, and final per-category counts. The real audit
+counts are pending because this checkout does not yet contain the saved train and
+test pickle files from the completed run.
 
 ## Current Status
 
-The experiment configuration, execution plan, and portable Task 0 dataset
-validator are prepared. Dataset splitting, training, checkpoint selection, and
-paired inference have not been run for this experiment.
+Training was completed on the external execution device. Dataset-driven inference
+and the retained held-out preparation implementation are available in this
+repository. This checkout still needs the exact saved training/test pickle files
+before it can generate and audit `datasets/crisis/comparison_input.csv`; checkpoint
+selection and paired comparison output are also not recorded here yet.

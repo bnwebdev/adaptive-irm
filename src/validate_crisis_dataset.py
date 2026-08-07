@@ -5,6 +5,9 @@ from pathlib import Path
 import pandas as pd
 
 from configuration import load_experiment_config
+from crisis_comparison_dataset.crisis_comparison_constants import (
+    EXPECTED_CRISIS_SIGNAL_COLUMNS,
+)
 from data_preparation.build_prepared_dataset_paths import (
     build_prepared_dataset_paths,
 )
@@ -26,13 +29,6 @@ from data_preparation.validate_prepared_context_signals import (
 
 DEFAULT_CONFIGURATION_PATH = Path(
     "configs/gpt2_crisis_5_signals_all_layers.yaml"
-)
-EXPECTED_CRISIS_SIGNAL_COLUMNS = (
-    "wildfires",
-    "cyclones",
-    "earthquakes",
-    "hurricanes",
-    "floods",
 )
 EXPECTED_SOURCE_ROW_COUNT = 41_152
 
