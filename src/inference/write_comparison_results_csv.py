@@ -7,6 +7,7 @@ from inference.comparison_csv_constants import BASE_RESPONSE_COLUMN
 from inference.comparison_csv_constants import IRM_RESPONSE_COLUMN
 from inference.comparison_csv_constants import QUESTION_COLUMN
 from inference.comparison_result import ComparisonResult
+from inference.normalize_comparison_response import normalize_comparison_response
 
 
 def write_comparison_results_csv(
@@ -39,8 +40,12 @@ def write_comparison_results_csv(
             )
         row = {
             QUESTION_COLUMN: request.prompt,
-            BASE_RESPONSE_COLUMN: comparison.base_result.generated_text,
-            IRM_RESPONSE_COLUMN: comparison.irm_result.generated_text,
+            BASE_RESPONSE_COLUMN: normalize_comparison_response(
+                comparison.base_result.generated_text
+            ),
+            IRM_RESPONSE_COLUMN: normalize_comparison_response(
+                comparison.irm_result.generated_text
+            ),
         }
         row.update(zip(signal_columns, request.context_signals))
         rows.append(row)
@@ -53,7 +58,11 @@ def write_comparison_results_csv(
             IRM_RESPONSE_COLUMN,
             *signal_columns,
         )
-        writer = csv.DictWriter(output_file, fieldnames=fieldnames)
+        writer = csv.DictWriter(
+            output_file,
+            fieldnames=fieldnames,
+            lineterminator="\n",
+        )
         writer.writeheader()
         for row in rows:
             writer.writerow(row)

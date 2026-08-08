@@ -28,7 +28,7 @@ class ComparisonCsvWriterTest(unittest.TestCase):
             irm_result=GenerationResult(
                 ModelVariant.IRM,
                 request.prompt,
-                "IRM\nresponse",
+                "IRM\r\nresponse\rcontinued\nfinished\u2028stored",
                 [2],
                 {},
             ),
@@ -46,6 +46,7 @@ class ComparisonCsvWriterTest(unittest.TestCase):
                 (request,),
                 ("wildfires", "floods"),
             )
+            output_bytes = output_path.read_bytes()
             with output_path.open(
                 "r",
                 encoding="utf-8",
@@ -55,6 +56,8 @@ class ComparisonCsvWriterTest(unittest.TestCase):
                 rows = list(reader)
                 fieldnames = reader.fieldnames
 
+        self.assertNotIn(b"\r", output_bytes)
+        self.assertEqual(output_bytes.count(b"\n"), 2)
         self.assertEqual(
             fieldnames,
             [
@@ -71,7 +74,7 @@ class ComparisonCsvWriterTest(unittest.TestCase):
                 {
                     "question": "Question, with comma",
                     "base_response": 'Base "response"',
-                    "irm_response": "IRM\nresponse",
+                    "irm_response": "IRM response continued finished stored",
                     "wildfires": "1.0",
                     "floods": "0.0",
                 }

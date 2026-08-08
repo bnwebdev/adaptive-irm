@@ -61,8 +61,9 @@ record_execution_and_artifact_evidence()
   without the actual CSV leaves the task in progress.
 - Row-count, order, question, signal, schema, or response completeness mismatches
   reject the returned artifact without modifying it.
-- The result CSV is never silently regenerated, reordered, cleaned, or patched to
-  pass validation.
+- The result CSV is never silently regenerated, reordered, or patched to pass
+  validation. A documented storage-only normalization may replace response line
+  breaks with spaces without changing response wording or record order.
 
 ## Validation Steps and Acceptance Criteria
 

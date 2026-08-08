@@ -78,8 +78,11 @@ generated response bodies; concise operational status and progress messages rema
 visible for long runs. Disabling console without configuring a file is invalid.
 File output currently requires
 `--variant compare` and writes `question`, `base_response`, `irm_response`, then
-the configured signal columns. Standard CSV quoting preserves commas, quotes, and
-newlines in generated text. Parent directories are created when needed.
+the configured signal columns. Standard CSV quoting preserves commas and quotes.
+Line breaks generated inside response text are replaced with spaces so every
+comparison record occupies one physical line and remains usable in GitHub's CSV
+preview and line-oriented tools. The writer uses LF record endings to avoid Git
+whitespace warnings. Parent directories are created when needed.
 
 Every inference run prints its variant, request count, and selected device before
 model generation. Each model branch reports progress after every 200 completed

@@ -93,6 +93,11 @@ completion, and successful file write. The complete paired result is written to
 question,base_response,irm_response,wildfires,cyclones,earthquakes,hurricanes,floods
 ```
 
+Response line breaks are normalized to spaces in the stored artifact. This does
+not alter response wording, but ensures that each of the 1,581 logical records is
+also one physical CSV line for reliable GitHub preview and downstream exchange.
+CSV records use LF endings to avoid Git whitespace warnings.
+
 The checked-in configuration and input passed the pre-run structural check: all
 1,581 rows load in saved order with the five configured signal columns. With the
 GPT-2 tokenizer, the longest question is 21 tokens; the 128-token operational
@@ -105,9 +110,9 @@ CSV is written after all 1,581 base/IRM pairs finish, so an interrupted run must
 restarted and must not be represented by a manually assembled partial file.
 
 After the command succeeds, verify that the file exists and commit it on the
-execution device so it can be pulled back into this checkout. Do not edit,
-reorder, deduplicate, or partially regenerate its rows. Task 2 remains in
-progress until the returned artifact is validated against the checked-in input.
+execution device so it can be pulled back into this checkout. Do not reorder,
+deduplicate, or partially regenerate its rows. Task 2 remains in progress until
+the returned artifact is validated against the checked-in input.
 
 ## Dataset Comparison Follow-Up
 
