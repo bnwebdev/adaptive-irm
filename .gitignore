@@ -16,4 +16,5 @@ datasets/*
 !datasets/crisis/
 datasets/crisis/*
 !datasets/crisis/comparison_input.csv
+!datasets/crisis/comparison_output.csv
 *.ckpt

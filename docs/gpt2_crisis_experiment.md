@@ -25,8 +25,8 @@ class while retaining the standard 90/5/5 sizes.
 - Training settings mirror the GPT-2 anger experiment: micro-batch 2, four-step
   gradient accumulation, learning rate `1e-4`, gamma `0.85`, and at most 15
   epochs with early stopping.
-- Inference repeats one prompt with each one-hot signal. This holds prompt text
-  constant while changing only the requested crisis signal.
+- Comparison inference reads the audited held-out questions and their one-hot
+  signals from `datasets/crisis/comparison_input.csv`.
 - Greedy decoding keeps base/IRM comparison deterministic.
 
 ## Run Workflow
@@ -63,14 +63,16 @@ Train the adaptive IRM:
 python src/injected_train.py configs/gpt2_crisis_5_signals_all_layers.yaml
 ```
 
-After training, add the selected lowest-validation-loss checkpoint to `irm`:
+For the comprehensive comparison run, add the selected lowest-validation-loss
+checkpoint to `irm` on the execution device while preserving the rest of the
+checked-in settings:
 
 ```yaml
 irm:
-  checkpoint_path: runs/gpt2_crisis_5_signals_all_layers/checkpoints/<selected>.ckpt
+  checkpoint_path: runs/gpt2_crisis_5_signals_all_layers_v2/checkpoints/<selected>.ckpt
 ```
 
-Then run deterministic paired inference:
+Then run deterministic paired inference from the repository root:
 
 ```bash
 python src/injected_inference.py \
@@ -78,10 +80,32 @@ python src/injected_inference.py \
   --variant compare
 ```
 
-Compare mode gives its base branch the same prompt without context signals and
-its IRM branch the configured five-value vector. Review whether changing only
-the active signal produces crisis-specific language while preserving fluency
-and the prompt's requested response focus.
+Do not replace the configured dataset path, signal-column order, generation
+settings, or output path. Compare mode gives the base branch each question
+without context signals and the IRM branch the same question with its saved
+five-value vector. Greedy decoding generates at most 32 new tokens per branch.
+Console output is disabled for the full run. The complete paired result is
+written to `datasets/crisis/comparison_output.csv` with this exact schema:
+
+```text
+question,base_response,irm_response,wildfires,cyclones,earthquakes,hurricanes,floods
+```
+
+The checked-in configuration and input passed the pre-run structural check: all
+1,581 rows load in saved order with the five configured signal columns. With the
+GPT-2 tokenizer, the longest question is 21 tokens; the 128-token operational
+limit leaves 96 tokens available for a prompt after reserving the configured 32
+new tokens, so no prepared row exceeds the generation boundary.
+
+Because console output is disabled, the command does not print each of the 3,162
+generated responses. The output CSV is written after all 1,581 base/IRM pairs
+finish, so an interrupted run must be restarted and must not be represented by a
+manually assembled partial file.
+
+After the command succeeds, verify that the file exists and commit it on the
+execution device so it can be pulled back into this checkout. Do not edit,
+reorder, deduplicate, or partially regenerate its rows. Task 2 remains in
+progress until the returned artifact is validated against the checked-in input.
 
 ## Dataset Comparison Follow-Up
 
@@ -156,5 +180,7 @@ device.
 Training was completed on the external execution device. Dataset-driven inference
 and the retained held-out preparation implementation are available. The exact
 saved splits have been validated and the audited held-out comparison input has
-been generated. Checkpoint selection and paired comparison output are not recorded
-here yet.
+been generated. The comparison configuration now consumes that input, disables
+verbose console emission, and targets a Git-trackable paired output CSV. The
+selected IRM checkpoint path must still be added on the execution device. The
+paired output has not returned or been validated yet.

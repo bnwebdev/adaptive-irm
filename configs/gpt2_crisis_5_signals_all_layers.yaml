@@ -49,19 +49,9 @@ training:
   save_predictions: true
 
 inference:
+  dataset_path: datasets/crisis/comparison_input.csv
   max_new_tokens: 32
   do_sample: false
-  requests:
-    - prompt: "Describe the crisis and the most important immediate response."
-      signals: [1.0, 0.0, 0.0, 0.0, 0.0]
-    - prompt: "Describe the crisis and the most important immediate response."
-      signals: [0.0, 1.0, 0.0, 0.0, 0.0]
-    - prompt: "Describe the crisis and the most important immediate response."
-      signals: [0.0, 0.0, 1.0, 0.0, 0.0]
-    - prompt: "Describe the crisis and the most important immediate response."
-      signals: [0.0, 0.0, 0.0, 1.0, 0.0]
-    - prompt: "Describe the crisis and the most important immediate response."
-      signals: [0.0, 0.0, 0.0, 0.0, 1.0]
 
 runtime:
   accelerator: auto
@@ -72,3 +62,5 @@ runtime:
 output:
   root_directory: runs/gpt2_crisis_5_signals_all_layers_v2
   experiment_name: gpt2_crisis_5_signals_all_layers_v2
+  console: false
+  file: datasets/crisis/comparison_output.csv

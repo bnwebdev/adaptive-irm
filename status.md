@@ -43,9 +43,9 @@
 7. Crisis Dataset Comparison Experiment [IN PROGRESS]
    - Task 0: Add dataset-driven inference and CSV output [DONE]
    - Task 1: Prepare the held-out crisis inference dataset [DONE]
-   - Task 2: Run and import the paired crisis inference artifact [TODO]
+   - Task 2: Run and import the paired crisis inference artifact [IN PROGRESS]
    - Task 3: Record external semantic-similarity comparison [TODO]
 
 ## Actual In-Progress Task
 
-ACTUAL IN PROGRESS TASK: None — awaiting approval
+ACTUAL IN PROGRESS TASK: Task 2: Run and import the paired crisis inference artifact
