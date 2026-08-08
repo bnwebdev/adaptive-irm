@@ -12,5 +12,8 @@ test/
 *.iml
 # No virtual environment
 .venv
-datasets/
+datasets/*
+!datasets/crisis/
+datasets/crisis/*
+!datasets/crisis/comparison_input.csv
 *.ckpt

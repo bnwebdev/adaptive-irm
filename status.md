@@ -42,10 +42,10 @@
    - Task 2: Add IRM delta magnitude diagnostics [DONE]
 7. Crisis Dataset Comparison Experiment [IN PROGRESS]
    - Task 0: Add dataset-driven inference and CSV output [DONE]
-   - Task 1: Prepare the held-out crisis inference dataset [IN PROGRESS]
+   - Task 1: Prepare the held-out crisis inference dataset [DONE]
    - Task 2: Run and import the paired crisis inference artifact [TODO]
    - Task 3: Record external semantic-similarity comparison [TODO]
 
 ## Actual In-Progress Task
 
-ACTUAL IN PROGRESS TASK: Task 1: Prepare the held-out crisis inference dataset
+ACTUAL IN PROGRESS TASK: None — awaiting approval

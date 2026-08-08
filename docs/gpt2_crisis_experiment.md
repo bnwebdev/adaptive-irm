@@ -129,14 +129,32 @@ question,wildfires,cyclones,earthquakes,hurricanes,floods
 
 Every output row has exactly one active signal. The command refuses to replace an
 existing CSV unless `--force` is supplied and prints raw split sizes, overlap and
-duplicate removals, final size, and final per-category counts. The real audit
-counts are pending because this checkout does not yet contain the saved train and
-test pickle files from the completed run.
+duplicate removals, final size, and final per-category counts.
+
+The saved splits supplied from the completed training run passed the full dataset
+validator. The retained preparation command produced this audit:
+
+```text
+training rows: 37036
+test rows: 2058
+unique normalized training questions: 30284
+removed training-question overlaps: 475
+removed duplicate test questions: 2
+final rows: 1581
+final category counts: {'wildfires': 90, 'cyclones': 163,
+  'earthquakes': 219, 'hurricanes': 1088, 'floods': 21}
+```
+
+An independent check confirmed all 1,581 normalized output questions are unique,
+none occur in the normalized training-question set, every question originates in
+the saved test split, and every signal vector is one-hot. The generated input is
+stored at `datasets/crisis/comparison_input.csv` for transfer to the inference
+device.
 
 ## Current Status
 
 Training was completed on the external execution device. Dataset-driven inference
-and the retained held-out preparation implementation are available in this
-repository. This checkout still needs the exact saved training/test pickle files
-before it can generate and audit `datasets/crisis/comparison_input.csv`; checkpoint
-selection and paired comparison output are also not recorded here yet.
+and the retained held-out preparation implementation are available. The exact
+saved splits have been validated and the audited held-out comparison input has
+been generated. Checkpoint selection and paired comparison output are not recorded
+here yet.
