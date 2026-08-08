@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import call
 from unittest.mock import Mock
 from unittest.mock import patch
 
@@ -74,6 +75,32 @@ class InferenceRunnerTest(unittest.TestCase):
                 "top_p": 0.8,
                 "pad_token_id": 2,
             },
+        )
+
+    def test_generate_reports_completed_request_progress(self):
+        bundle = self.create_bundle(
+            ModelVariant.BASE,
+            "base text",
+        )
+        progress_callback = Mock()
+
+        InferenceRunner().generate(
+            bundle,
+            (
+                GenerationRequest("first"),
+                GenerationRequest("second"),
+            ),
+            self.inference_spec,
+            self.device,
+            progress_callback,
+        )
+
+        self.assertEqual(
+            progress_callback.call_args_list,
+            [
+                call(ModelVariant.BASE, 1, 2),
+                call(ModelVariant.BASE, 2, 2),
+            ],
         )
 
     def test_generate_supports_irm_mode_and_diagnostics(self):

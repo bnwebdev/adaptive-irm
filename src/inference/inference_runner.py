@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from contextlib import nullcontext
+from typing import Callable
 
 import torch
 
@@ -23,6 +24,9 @@ class InferenceRunner:
         requests: Sequence[GenerationRequest],
         inference_spec: InferenceSpec,
         device: torch.device,
+        progress_callback: (
+            Callable[[ModelVariant, int, int], None] | None
+        ) = None,
     ) -> list[GenerationResult]:
         model_bundle.model.eval()
         model_bundle.model.to(device)
@@ -114,6 +118,12 @@ class InferenceRunner:
                     generated_token_ids,
                 )
             )
+            if progress_callback is not None:
+                progress_callback(
+                    model_bundle.variant,
+                    request_index + 1,
+                    len(requests),
+                )
 
         return results
 
@@ -124,6 +134,9 @@ class InferenceRunner:
         requests: Sequence[GenerationRequest],
         inference_spec: InferenceSpec,
         device: torch.device,
+        progress_callback: (
+            Callable[[ModelVariant, int, int], None] | None
+        ) = None,
     ) -> list[ComparisonResult]:
         if base_bundle.variant != ModelVariant.BASE:
             raise ValueError(
@@ -147,12 +160,14 @@ class InferenceRunner:
             base_requests,
             inference_spec,
             device,
+            progress_callback,
         )
         irm_results = self.generate(
             irm_bundle,
             requests,
             inference_spec,
             device,
+            progress_callback,
         )
 
         return [

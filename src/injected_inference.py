@@ -9,6 +9,9 @@ from inference import write_comparison_results_csv
 from inference.format_layer_diagnostics import (
     format_layer_diagnostics,
 )
+from inference.report_inference_progress import (
+    report_inference_progress,
+)
 from inference.resolve_generation_requests import (
     resolve_generation_requests,
 )
@@ -94,6 +97,11 @@ def main() -> None:
     device = torch.device(
         "cuda" if torch.cuda.is_available() else "cpu"
     )
+    print(
+        f"[inference] Starting {arguments.variant} inference for "
+        f"{len(requests)} requests on {device}.",
+        flush=True,
+    )
 
     if arguments.variant == "base":
         base_bundle = model_factory.create_bundle(
@@ -110,6 +118,7 @@ def main() -> None:
             requests,
             configuration.inference,
             device,
+            report_inference_progress,
         )
         if configuration.output.console:
             for result in results:
@@ -135,6 +144,7 @@ def main() -> None:
             requests,
             configuration.inference,
             device,
+            report_inference_progress,
         )
         if configuration.output.console:
             for result in results:
@@ -165,6 +175,7 @@ def main() -> None:
         requests,
         configuration.inference,
         device,
+        report_inference_progress,
     )
     if configuration.output.console:
         for comparison in comparisons:
@@ -190,6 +201,11 @@ def main() -> None:
             comparisons=comparisons,
             requests=requests,
             signal_columns=signal_columns,
+        )
+        print(
+            f"[inference] Wrote {len(comparisons)} comparison rows to "
+            f"{configuration.output.file_path}.",
+            flush=True,
         )
 
 

@@ -84,8 +84,10 @@ Do not replace the configured dataset path, signal-column order, generation
 settings, or output path. Compare mode gives the base branch each question
 without context signals and the IRM branch the same question with its saved
 five-value vector. Greedy decoding generates at most 32 new tokens per branch.
-Console output is disabled for the full run. The complete paired result is
-written to `datasets/crisis/comparison_output.csv` with this exact schema:
+Generated response printing is disabled for the full run. Operational messages
+still report the start, device, each branch's progress every 200 requests, branch
+completion, and successful file write. The complete paired result is written to
+`datasets/crisis/comparison_output.csv` with this exact schema:
 
 ```text
 question,base_response,irm_response,wildfires,cyclones,earthquakes,hurricanes,floods
@@ -97,10 +99,10 @@ GPT-2 tokenizer, the longest question is 21 tokens; the 128-token operational
 limit leaves 96 tokens available for a prompt after reserving the configured 32
 new tokens, so no prepared row exceeds the generation boundary.
 
-Because console output is disabled, the command does not print each of the 3,162
-generated responses. The output CSV is written after all 1,581 base/IRM pairs
-finish, so an interrupted run must be restarted and must not be represented by a
-manually assembled partial file.
+The command does not print each of the 3,162 generated responses. Base progress
+reaches 1,581 before the IRM branch begins and reports its own progress. The output
+CSV is written after all 1,581 base/IRM pairs finish, so an interrupted run must be
+restarted and must not be represented by a manually assembled partial file.
 
 After the command succeeds, verify that the file exists and commit it on the
 execution device so it can be pulled back into this checkout. Do not edit,

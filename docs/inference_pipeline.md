@@ -73,11 +73,20 @@ output:
   file: runs/crisis/comparison.csv
 ```
 
-`console` defaults to `true`, while `file` defaults to absent. Disabling console
-without configuring a file is invalid. File output currently requires
+`console` defaults to `true`, while `file` defaults to absent. This switch controls
+generated response bodies; concise operational status and progress messages remain
+visible for long runs. Disabling console without configuring a file is invalid.
+File output currently requires
 `--variant compare` and writes `question`, `base_response`, `irm_response`, then
 the configured signal columns. Standard CSV quoting preserves commas, quotes, and
 newlines in generated text. Parent directories are created when needed.
+
+Every inference run prints its variant, request count, and selected device before
+model generation. Each model branch reports progress after every 200 completed
+requests and again on its final request. Compare mode therefore reports the base
+and IRM branches independently. When file output succeeds, a final message records
+the number of comparison rows and destination path. Messages are flushed
+immediately so they remain visible in remote and redirected process logs.
 
 Adaptive IRM and compare modes consume `inference.requests`, where every prompt
 has an ordered vector matching `irm.signal_dimension`. Command-line adaptive

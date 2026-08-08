@@ -243,7 +243,14 @@ class InferenceEntrypointTest(unittest.TestCase):
         with redirect_stdout(output):
             injected_inference.main()
 
-        self.assertEqual(output.getvalue(), "")
+        self.assertIn(
+            "[inference] Starting compare inference for 2 requests on cpu.",
+            output.getvalue(),
+        )
+        self.assertIn(
+            "[inference] Wrote 2 comparison rows to runs/comparison.csv.",
+            output.getvalue(),
+        )
         load_dataset_requests.assert_called_once_with(
             dataset_path=Path("datasets/comparison.csv"),
             signal_columns=("signal_0", "signal_1"),
@@ -255,6 +262,7 @@ class InferenceEntrypointTest(unittest.TestCase):
             requests,
             configuration.inference,
             ANY,
+            injected_inference.report_inference_progress,
         )
         write_comparison_results.assert_called_once_with(
             output_path=Path("runs/comparison.csv"),
@@ -381,6 +389,7 @@ class InferenceEntrypointTest(unittest.TestCase):
             adaptive_requests,
             configuration.inference,
             ANY,
+            injected_inference.report_inference_progress,
         )
 
     def test_adaptive_cli_pairs_prompts_and_signals(self):

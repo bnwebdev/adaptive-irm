@@ -172,11 +172,13 @@ positive `irm.signal_dimension` requires a `data` section so the column names ar
 defined. Repeated command-line `--prompt` values continue to override the
 configured dataset input for an individual invocation.
 
-`output.console` defaults to `true`. `output.file` is optional and currently
-persists only `--variant compare` results. At least one destination must be
-enabled. The comparison CSV contains `question`, `base_response`, `irm_response`,
-then the configured signal columns. The two response columns contain newly
-generated text only, without the shared prompt prefix.
+`output.console` defaults to `true`. It controls generated response bodies, not
+the concise start, periodic progress, completion, and file-written messages.
+`output.file` is optional and currently persists only `--variant compare`
+results. At least one destination must be enabled. The comparison CSV contains
+`question`, `base_response`, `irm_response`, then the configured signal columns.
+The two response columns contain newly generated text only, without the shared
+prompt prefix.
 
 Signal columns, enabled stratification, and requests require an `irm` section.
 Configuration files that omit `irm` retain their existing prompt-only behavior.
