@@ -45,6 +45,12 @@
    - Task 1: Prepare the held-out crisis inference dataset [DONE]
    - Task 2: Run and import the paired crisis inference artifact [IN PROGRESS]
    - Task 3: Record external semantic-similarity comparison [TODO]
+8. Multi-Signal Crisis Edge-Case Experiment [TODO]
+   - Task 0: Prepare the crossed multi-signal edge-case dataset [TODO]
+   - Task 1: Configure and validate the edge-case inference run [TODO]
+   - Task 2: Run and import the multi-signal comparison artifact [TODO]
+   - Task 3: Analyze crisis-label embedding results [TODO]
+   - Task 4: Prepare the science-article results package [TODO]
 
 ## Actual In-Progress Task
 
