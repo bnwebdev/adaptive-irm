@@ -17,4 +17,6 @@ datasets/*
 datasets/crisis/*
 !datasets/crisis/comparison_input.csv
 !datasets/crisis/comparison_output.csv
+!datasets/crisis/multi_signal_edge_input.csv
+!datasets/crisis/multi_signal_edge_manifest.csv
 *.ckpt

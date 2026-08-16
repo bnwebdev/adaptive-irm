@@ -40,13 +40,13 @@
    - Task 0: Correct causal language-model label alignment [DONE]
    - Task 1: Exclude padded targets from language-model loss [DONE]
    - Task 2: Add IRM delta magnitude diagnostics [DONE]
-7. Crisis Dataset Comparison Experiment [IN PROGRESS]
+7. Crisis Dataset Comparison Experiment [PAUSED]
    - Task 0: Add dataset-driven inference and CSV output [DONE]
    - Task 1: Prepare the held-out crisis inference dataset [DONE]
-   - Task 2: Run and import the paired crisis inference artifact [IN PROGRESS]
+   - Task 2: Run and import the paired crisis inference artifact [TODO]
    - Task 3: Record external semantic-similarity comparison [TODO]
-8. Multi-Signal Crisis Edge-Case Experiment [TODO]
-   - Task 0: Prepare the crossed multi-signal edge-case dataset [TODO]
+8. Multi-Signal Crisis Edge-Case Experiment [IN PROGRESS]
+   - Task 0: Prepare the crossed multi-signal edge-case dataset [DONE]
    - Task 1: Configure and validate the edge-case inference run [TODO]
    - Task 2: Run and import the multi-signal comparison artifact [TODO]
    - Task 3: Analyze crisis-label embedding results [TODO]
@@ -54,4 +54,4 @@
 
 ## Actual In-Progress Task
 
-ACTUAL IN PROGRESS TASK: Task 2: Run and import the paired crisis inference artifact
+ACTUAL IN PROGRESS TASK: None — awaiting approval

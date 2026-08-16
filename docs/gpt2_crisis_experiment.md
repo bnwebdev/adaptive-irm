@@ -182,6 +182,47 @@ the saved test split, and every signal vector is one-hot. The generated input is
 stored at `datasets/crisis/comparison_input.csv` for transfer to the inference
 device.
 
+## Multi-Signal Edge-Case Dataset
+
+The edge-case follow-up reuses the audited comparison input and applies all
+`2^5 = 32` binary vectors to the same balanced panel. It does not retrain the IRM
+or alter the source comparison artifact. Prepare the inference input and its
+separate analysis manifest with:
+
+```bash
+PYTHONPATH=src python src/prepare_multi_signal_crisis_dataset.py \
+  configs/gpt2_crisis_5_signals_all_layers.yaml \
+  datasets/crisis/comparison_input.csv \
+  datasets/crisis/multi_signal_edge_input.csv \
+  datasets/crisis/multi_signal_edge_manifest.csv \
+  --seed 42
+```
+
+The seed-42 preparation selected exactly 20 unique questions for each original
+crisis label and assigned every question to every condition. The resulting input
+and manifest each contain 3,200 data rows: 100 rows per condition and 32 rows per
+question. Unique conditions by active-signal count are exactly
+`{0: 1, 1: 5, 2: 10, 3: 10, 4: 5, 5: 1}`. The inference CSV retains the required
+`question` plus five-signal schema. The manifest adds stable question and
+condition identifiers, original crisis, condition family, ordered active-signal
+names, active count, and whether the condition includes the original crisis.
+
+Artifact provenance for the checked-in seed-42 preparation is:
+
+```text
+comparison_input.csv SHA-256:
+  c54b8e6427918c30e9a493b6fa0febb83b4baff6f0bb39b802a57aa4e684f5e9
+multi_signal_edge_input.csv SHA-256:
+  d9ca6221beeeb4ef6c6bdfaf2dda12fb2134548173378a60059b4b4733849c58
+multi_signal_edge_manifest.csv SHA-256:
+  0582bdf0b8f611fd4b46610b0b449b0c81a54578fda9e64a7c1469cb8220ea49
+```
+
+The balanced design deliberately uses 20 of only 21 available held-out flood
+questions. It improves paired comparisons across source labels but does not make
+the source corpus representative. Signal cardinality and binary-vector norm also
+increase together, so later results cannot identify their effects separately.
+
 ## Current Status
 
 Training was completed on the external execution device. Dataset-driven inference

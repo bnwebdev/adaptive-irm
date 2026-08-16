@@ -108,6 +108,60 @@ question's original spelling and creates one-hot columns in the configured crisi
 signal order. See `docs/gpt2_crisis_experiment.md` for the required paths, command,
 schema, and audit output.
 
+## Multi-Signal Crisis Edge-Case Export
+
+`src/prepare_multi_signal_crisis_dataset.py` is the retained preparation entry
+point for the multi-signal edge-case experiment. It reads the already-audited
+`datasets/crisis/comparison_input.csv`; it does not recompute split membership or
+read training data. The script requires the exact configured order
+`wildfires, cyclones, earthquakes, hurricanes, floods`, validates every source
+question as non-empty and normalized-unique, and requires every source vector to
+be binary and exactly one-hot.
+
+With seed 42, selection ranks questions by a SHA-256 value derived from the seed,
+source crisis, and exact question text. It selects 20 questions per source crisis
+without replacement and assigns stable `question_001` through `question_100`
+identifiers in configured crisis order. This balances the 100-question panel even
+though the held-out candidate counts are 90 wildfires, 163 cyclones, 219
+earthquakes, 1,088 hurricanes, and 21 floods. The small flood candidate pool is a
+known coverage limitation.
+
+The script crosses the panel with the complete five-dimensional binary space in
+active-count and configured-column order. The 32 conditions comprise 1 zero,
+5 one-active, 10 two-active, 10 three-active, 5 four-active, and 1 five-active
+vector. Each condition contains all 100 panel questions, producing 3,200 rows.
+
+Run the checked-in preparation from the repository root:
+
+```bash
+PYTHONPATH=src python src/prepare_multi_signal_crisis_dataset.py \
+  configs/gpt2_crisis_5_signals_all_layers.yaml \
+  datasets/crisis/comparison_input.csv \
+  datasets/crisis/multi_signal_edge_input.csv \
+  datasets/crisis/multi_signal_edge_manifest.csv \
+  --seed 42
+```
+
+The inference artifact preserves the dataset-driven inference schema:
+
+```text
+question,wildfires,cyclones,earthquakes,hurricanes,floods
+```
+
+The analysis manifest has one row in the same order for every inference row:
+
+```text
+question_id,condition_id,question,source_crisis,condition_family,
+active_signal_count,active_signals,includes_source_crisis,wildfires,cyclones,
+earthquakes,hurricanes,floods
+```
+
+`active_signals` uses configured-order names joined with `|` and is empty for the
+zero condition. The exact question plus five signal values is the one-to-one join
+key. Both outputs are written as a pair only after all source, factorial, count,
+ordering, and join validations pass. If either destination exists, neither is
+replaced unless `--force` is supplied.
+
 ## Dataset Items and Batching
 
 `src/lightning/data_set.py:DataSet` reads token lists through the shared
