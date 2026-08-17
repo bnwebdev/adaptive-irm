@@ -245,10 +245,16 @@ correspondence. The GPT-2 tokenizer reports a maximum of 16 prompt tokens and 48
 total prompt-plus-generation tokens, below the configured 128-token limit. No
 experiment-specific inference implementation or validator is required.
 
-The trained IRM checkpoint is not available in this checkout, so the checked-in
-edge configuration deliberately omits `irm.checkpoint_path`. On the execution
-device, add the exact checkpoint already selected for the one-hot crisis
-comparison:
+The checked-in edge configuration deliberately omits `irm.checkpoint_path`
+because the trained checkpoint is device-local. The external run used the model,
+IRM architecture, and generation settings from
+`configs/gpt2_crisis_5_signals_all_layers.yaml`, with the prepared multi-signal
+dataset and isolated output path supplied by the edge configuration. The exact
+checkpoint filename was not retained and must not be reconstructed or invented
+after the fact. This is a reproducibility limitation; future runs must record the
+checkpoint path and checksum before generation.
+
+On an execution device, configure the selected crisis checkpoint in this form:
 
 ```yaml
 irm:
@@ -270,6 +276,13 @@ The run must write exactly 3,200 rows to
 `datasets/crisis/multi_signal_edge_output.csv`. It must not reuse or overwrite
 `comparison_input.csv` or `comparison_output.csv`.
 
+The reported execution environment was an NVIDIA GeForce RTX 3060 with 12 GB of
+graphics memory. Training ran for 14 epochs at approximately 30 minutes per epoch,
+or roughly seven hours total. Paired inference over 3,200 rows took approximately
+20 minutes. Successful completion of the full output demonstrates that the
+device-local checkpoint was compatible with the preserved five-signal IRM
+architecture, although its exact filename is unavailable.
+
 ## Current Status
 
 Training was completed on the external execution device. Dataset-driven inference
@@ -277,8 +290,8 @@ and the retained held-out preparation implementation are available. The exact
 saved splits have been validated and the audited held-out comparison input has
 been generated. The comparison configuration now consumes that input, disables
 verbose console emission, and targets a Git-trackable paired output CSV. The
-selected IRM checkpoint path must still be added on the execution device. The
+selected IRM checkpoint path must still be added on any new execution device. The
 one-hot paired output has not been validated yet. The isolated multi-signal
-configuration, input, manifest, and local configuration/input checks are ready;
-its paired run likewise awaits the same selected checkpoint on the execution
-device.
+configuration passed local configuration/input checks, and its complete output
+has returned for artifact validation. The exact checkpoint filename was not
+retained for that run.

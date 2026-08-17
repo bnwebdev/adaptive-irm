@@ -47,11 +47,11 @@
    - Task 3: Record external semantic-similarity comparison [TODO]
 8. Multi-Signal Crisis Edge-Case Experiment [IN PROGRESS]
    - Task 0: Prepare the crossed multi-signal edge-case dataset [DONE]
-   - Task 1: Configure and validate the edge-case inference run [IN PROGRESS]
+   - Task 1: Configure and validate the edge-case inference run [DONE]
    - Task 2: Run and import the multi-signal comparison artifact [TODO]
    - Task 3: Analyze crisis-label embedding results [TODO]
    - Task 4: Prepare the science-article results package [TODO]
 
 ## Actual In-Progress Task
 
-ACTUAL IN PROGRESS TASK: Task 1: Configure and validate the edge-case inference run
+ACTUAL IN PROGRESS TASK: None — awaiting approval
