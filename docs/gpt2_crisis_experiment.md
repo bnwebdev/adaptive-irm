@@ -223,6 +223,53 @@ questions. It improves paired comparisons across source labels but does not make
 the source corpus representative. Signal cardinality and binary-vector norm also
 increase together, so later results cannot identify their effects separately.
 
+## Multi-Signal Edge-Case Inference Configuration
+
+`configs/gpt2_crisis_multi_signal_edge_inference.yaml` is derived from the crisis
+training configuration. It preserves the GPT-2 profile and base checkpoint, the
+128-token operational limit, five-signal order, source and target layers, IRM
+size, data and training settings, greedy 32-token generation, runtime seed, and
+disabled response printing. Only these experiment-isolation values differ:
+
+```text
+input:           datasets/crisis/multi_signal_edge_input.csv
+output:          datasets/crisis/multi_signal_edge_output.csv
+run directory:   runs/gpt2_crisis_multi_signal_edge_inference
+experiment name: gpt2_crisis_multi_signal_edge_inference
+```
+
+The configuration loads through the standard configuration path, and the
+production inference CSV reader loads all 3,200 requests in saved order. The
+Task 0 artifact validation already establishes exact input/manifest
+correspondence. The GPT-2 tokenizer reports a maximum of 16 prompt tokens and 48
+total prompt-plus-generation tokens, below the configured 128-token limit. No
+experiment-specific inference implementation or validator is required.
+
+The trained IRM checkpoint is not available in this checkout, so the checked-in
+edge configuration deliberately omits `irm.checkpoint_path`. On the execution
+device, add the exact checkpoint already selected for the one-hot crisis
+comparison:
+
+```yaml
+irm:
+  checkpoint_path: runs/gpt2_crisis_5_signals_all_layers_v2/checkpoints/<selected>.ckpt
+```
+
+Then execute the paired comparison through the standard production entrypoint.
+It validates the configured dataset through the shared CSV reader, loads the
+base and IRM checkpoints through `CheckpointIO`, and fails before generation if
+the checkpoint is missing or incompatible:
+
+```bash
+python src/injected_inference.py \
+  configs/gpt2_crisis_multi_signal_edge_inference.yaml \
+  --variant compare
+```
+
+The run must write exactly 3,200 rows to
+`datasets/crisis/multi_signal_edge_output.csv`. It must not reuse or overwrite
+`comparison_input.csv` or `comparison_output.csv`.
+
 ## Current Status
 
 Training was completed on the external execution device. Dataset-driven inference
@@ -231,4 +278,7 @@ saved splits have been validated and the audited held-out comparison input has
 been generated. The comparison configuration now consumes that input, disables
 verbose console emission, and targets a Git-trackable paired output CSV. The
 selected IRM checkpoint path must still be added on the execution device. The
-paired output has not returned or been validated yet.
+one-hot paired output has not been validated yet. The isolated multi-signal
+configuration, input, manifest, and local configuration/input checks are ready;
+its paired run likewise awaits the same selected checkpoint on the execution
+device.

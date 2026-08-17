@@ -47,6 +47,12 @@ paper-informed
 60k dataset and injects into every GPT-2 transformer block; its experimental
 rationale and evaluation procedure are documented in
 `docs/gpt2_anger_experiment.md`.
+`configs/gpt2_crisis_multi_signal_edge_inference.yaml` is the isolated inference
+configuration for the complete binary five-signal edge-case panel. It preserves
+the model, IRM, data, training, generation, and runtime values from
+`configs/gpt2_crisis_5_signals_all_layers.yaml`, reads
+`datasets/crisis/multi_signal_edge_input.csv`, and reserves
+`datasets/crisis/multi_signal_edge_output.csv` for paired results.
 
 The older flat YAML file remains as historical experiment data, but supported
 entrypoints do not consume it. The obsolete flat configuration generators have
