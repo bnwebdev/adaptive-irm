@@ -51,6 +51,12 @@
    - Task 2: Run and import the multi-signal comparison artifact [TODO]
    - Task 3: Analyze crisis-label embedding results [TODO]
    - Task 4: Prepare the science-article results package [TODO]
+9. Crisis IRM Target-Count Ablation [TODO]
+   - Task 0: Verify Windows assets and baseline comparability [TODO]
+   - Task 1: Train the spaced target-count sweep [TODO]
+   - Task 2: Train six-target placement variants [TODO]
+   - Task 3: Run matched held-out comparisons [TODO]
+   - Task 4: Analyze and document the target-count ablation [TODO]
 
 ## Actual In-Progress Task
 

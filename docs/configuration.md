@@ -53,6 +53,13 @@ the model, IRM, data, training, generation, and runtime values from
 `configs/gpt2_crisis_5_signals_all_layers.yaml`, reads
 `datasets/crisis/multi_signal_edge_input.csv`, and reserves
 `datasets/crisis/multi_signal_edge_output.csv` for paired results.
+The crisis target-count sweep has spaced 2-, 4-, 6-, 8-, and 10-target
+configurations, plus early and late six-target variants. The existing
+12-target configuration is its baseline. Two previously prepared five-target
+variants remain available. These configurations keep the baseline training
+and dataset settings, change `irm.target_layers`, and use distinct run and
+comparison-output paths. See `docs/gpt2_crisis_experiment.md` for their exact
+filenames, target sets, and evaluation workflow.
 
 The older flat YAML file remains as historical experiment data, but supported
 entrypoints do not consume it. The obsolete flat configuration generators have

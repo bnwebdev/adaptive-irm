@@ -29,6 +29,58 @@ class while retaining the standard 90/5/5 sizes.
   signals from `datasets/crisis/comparison_input.csv`.
 - Greedy decoding keeps base/IRM comparison deterministic.
 
+## Target-Count Ablation Configurations
+
+Execution and reporting are tracked in
+`plans/crisis_irm_target_count_ablation.md` and its task files. Those tasks
+remain unstarted pending approval under `AGENTS.md`.
+The dedicated `docs/crisis_irm_target_count_ablation.md` record will retain
+provenance, raw and row-level artifact locations, metrics, and article-ready
+findings as each task is completed.
+
+The optimization sweep uses 2, 4, 6, 8, and 10 targets against the existing
+12-target baseline. The main sweep spaces target blocks across GPT-2's depth,
+including both endpoints. At six targets, two more variants isolate placement:
+the first six blocks and the last six blocks. Source block 0 stays fixed even
+when it is not a target.
+
+| Configuration suffix after `gpt2_crisis_5_signals_` | Target GPT-2 blocks |
+| --- | --- |
+| `2_spaced_layers.yaml` | `0, 11` |
+| `4_spaced_layers.yaml` | `0, 4, 7, 11` |
+| `6_spaced_layers.yaml` | `0, 2, 4, 7, 9, 11` |
+| `6_early_layers.yaml` | `0, 1, 2, 3, 4, 5` |
+| `6_late_layers.yaml` | `6, 7, 8, 9, 10, 11` |
+| `8_spaced_layers.yaml` | `0, 2, 3, 5, 6, 8, 9, 11` |
+| `10_spaced_layers.yaml` | `0, 1, 2, 4, 5, 6, 7, 9, 10, 11` |
+| `all_layers.yaml` (existing baseline) | `0` through `11` |
+
+The previously prepared `5_spaced_layers.yaml` and `5_upper_layers.yaml`
+remain available as optional intermediate points. Each filename in the table
+is under `configs/`. An *insert* means one transformer block receiving an IRM
+delta; these configs do not change GPT-2's 12 attention heads per block.
+
+All variants reuse the five-signal dataset, source layer, model checkpoint,
+seed, optimization settings, held-out comparison input, and prepared
+`datasets/crisis/tokenized/` splits. Only `irm.target_layers` and per-run output
+paths differ. Each variant has its own checkpoint directory and inference CSV.
+Train each variant independently from the same base checkpoint, for example:
+
+```bash
+python src/injected_train.py configs/gpt2_crisis_5_signals_6_spaced_layers.yaml
+```
+
+For the primary semantic-steering evaluation, create a run-specific evaluation
+copy of each config with its chosen `irm.checkpoint_path`, the existing
+`datasets/crisis/multi_signal_edge_input.csv` panel as `inference.dataset_path`,
+and a unique panel output file. This repeats the prior 100-question by
+32-condition experiment for each target set. Its 500 one-signal and 1,000
+two-signal rows represent combinations on the same 100 questions. Compare
+cosine similarity to the five fixed crisis centers, using each variant's
+zero-signal IRM response as the signal-specific reference. The plan and tasks
+define the exact metric and artifact checks. Check fluency and response
+relevance separately; cosine similarity alone does not establish quality.
+
 ## Run Workflow
 
 From the repository root, prepare the base checkpoint when needed and create the

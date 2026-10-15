@@ -1,0 +1,54 @@
+model:
+  provider: gpt2
+  profile: gpt2_base
+  weights_path: default_checkpoints/gpt2.ckpt
+  maximum_sequence_length: 128
+
+irm:
+  source_layer: 0
+  target_layers: [0, 1, 2, 3, 4, 5]
+  size_modifier: 3
+  regularize_loss: false
+  signal_dimension: 5
+
+data:
+  directory: datasets/crisis
+  name: dataset
+  signal_columns:
+    - wildfires
+    - cyclones
+    - earthquakes
+    - hurricanes
+    - floods
+  signal_stratification:
+    enabled: true
+  batch_size: 2
+  num_workers: 1
+
+training:
+  epochs: 15
+  learning_rate: 0.0001
+  learning_rate_gamma: 0.85
+  gradient_accumulation_steps: 4
+  early_stopping_patience: 6
+  save_top_k: 3
+  validation_check_interval: 0.25
+  log_every_n_steps: 200
+  save_predictions: true
+
+inference:
+  dataset_path: datasets/crisis/comparison_input.csv
+  max_new_tokens: 32
+  do_sample: false
+
+runtime:
+  accelerator: auto
+  devices: 1
+  number_of_nodes: 1
+  seed: 42
+
+output:
+  root_directory: runs/gpt2_crisis_5_signals_6_early_layers
+  experiment_name: gpt2_crisis_5_signals_6_early_layers
+  console: false
+  file: runs/gpt2_crisis_5_signals_6_early_layers/comparison_output.csv
