@@ -21,6 +21,7 @@ irm:
     - 11
   size_modifier: 3
   regularize_loss: false
+  checkpoint_path: runs/gpt2_anger_60k_all_layers/checkpoints/model-epoch=14-val_loss=1.71-v2.ckpt
 
 data:
   directory: datasets/anger_QA_7b_60k
